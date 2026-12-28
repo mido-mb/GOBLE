@@ -94,3 +94,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           cp app/build/outputs/apk/debug/app-debug.apk GOBLE.apk; gh release create v1.2 GOBLE.apk --title "GOBLE 1.2" --notes "Real AI server chat (demo replies fixed). Server embedded, no key or server link to enter." || gh release upload v1.2 GOBLE.apk --clobber
+      - name: Publish public release
+        env:
+          DOWNLOADS_PAT: ${{ secrets.DOWNLOADS_PAT }}
+        run: |
+          if [ -n "$DOWNLOADS_PAT" ]; then GH_TOKEN="$DOWNLOADS_PAT" gh release create v1.2 GOBLE.apk --repo mido-mb/goble-downloads --title "GOBLE 1.2" --notes "Real AI server chat. Download GOBLE.apk below." || GH_TOKEN="$DOWNLOADS_PAT" gh release upload v1.2 GOBLE.apk --repo mido-mb/goble-downloads --clobber; fi
