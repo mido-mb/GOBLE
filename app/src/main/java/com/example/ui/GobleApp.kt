@@ -857,10 +857,9 @@ fun GobleApp(
                     modifier = Modifier.fillMaxSize(),
                 )
             }
-        }
+        
 
         if (isExpanded) {
-            PermanentNavigationDrawer(
                 drawerContent = {
                     GoblePermanentDrawer(
                         userName = preferences.userName,
