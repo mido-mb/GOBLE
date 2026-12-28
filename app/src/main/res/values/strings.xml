@@ -191,5 +191,5 @@
     <string name="widget_ask_label">اسأل GOBLE</string>
     <string name="shortcut_voice">محادثة صوتية</string>
     <string name="shortcut_camera">كاميرا وسؤال</string>
-    <string name="footer_signature">MIDO MB</string>
+    <string name="footer_signature"></string>
 </resources>
