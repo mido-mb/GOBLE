@@ -12,6 +12,10 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
       - name: Apply embedded server, disable demo, bump version
         run: |
           git show afc5680:app/src/main/java/com/example/ui/GobleApp.kt > app/src/main/java/com/example/ui/GobleApp.kt || true
@@ -25,6 +29,7 @@ jobs:
               s=s.replace('val demoModeEnabled: Boolean = true','val demoModeEnabled: Boolean = false')
               s=s.replace(' && hasActivationToken','')
               s=s.replace(' && hasToken','')
+              s=s.replace('gemini-2.5-flash','gemini-3.5-flash-lite')
               return s
           edit('app/src/main/java/com/example/domain/model/GobleModels.kt', models)
           def prefs(s):
@@ -51,36 +56,35 @@ jobs:
               return s
           edit('app/src/main/res/values/strings.xml', strings)
           def worker(s):
+              s=s.replace('gemini-2.5-flash','gemini-3.5-flash-lite')
               s=re.sub(r'latestVersionCode: \d+','latestVersionCode: 3',s)
               s=s.replace('latestVersionName: "1.1"','latestVersionName: "1.2"')
-              s=s.replace('/releases/download/v1.1/GOBLE.apk','/releases/download/v1.2/GOBLE.apk')
+              s=s.replace('https://github.com/mido-mb/GOBLE/releases/download/v1.1/GOBLE.apk','https://github.com/mido-mb/goble-downloads/releases/download/v1.2/GOBLE.apk')
+              s=s.replace('https://github.com/mido-mb/GOBLE/releases/download/v1.2/GOBLE.apk','https://github.com/mido-mb/goble-downloads/releases/download/v1.2/GOBLE.apk')
               return s
           edit('worker/src/index.ts', worker)
-          # Verify demo is off and server is embedded
           m=pathlib.Path('app/src/main/java/com/example/domain/model/GobleModels.kt').read_text()
           p=pathlib.Path('app/src/main/java/com/example/data/local/GoblePreferencesRepository.kt').read_text()
-          assert 'demoModeEnabled: Boolean = false' in m, 'demo default still on'
-          assert 'demoModeEnabled = false' in p, 'demo pref not forced off'
-          assert URL in p, 'server URL not embedded in prefs'
-          assert 'hasActivationToken' not in m.split('isServerConfigured')[1].split('\n')[0], 'isServerConfigured still needs token'
-          print('verified: demo off, embedded server, no token gate')
+          w=pathlib.Path('worker/src/index.ts').read_text()
+          assert 'demoModeEnabled: Boolean = false' in m
+          assert 'demoModeEnabled = false' in p
+          assert URL in p
+          assert 'hasActivationToken' not in m.split('isServerConfigured')[1].split('\n')[0]
+          assert 'gemini-2.5-flash' not in w
+          print('verified: demo off, embedded server, no token gate, new model')
           PY
-      - name: Test Worker chat endpoint
+      - name: Commit applied changes and signing keystore
         run: |
-          curl -sS --max-time 90 -X POST https://goble.mido11mb.workers.dev/v1/chat/stream -H 'Content-Type: application/json' -H 'Authorization: Bearer ' -d '{"model":"gemini-2.5-flash","systemInstruction":"Reply briefly.","contents":[{"role":"user","parts":[{"text":"Say hello in one word"}]}],"webSearch":false,"maxOutputTokens":64}' -o /tmp/chat.out; echo "--- worker chat response (first 1000 chars) ---"; head -c 1000 /tmp/chat.out; echo; grep -q 'candidates' /tmp/chat.out && echo 'WORKER CHAT OK' || (echo 'WORKER CHAT FAILED'; exit 1)
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
+          if [ ! -f debug.keystore ]; then keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"; fi
+          git config user.name "mido-mb"; git config user.email "mido11mb@gmail.com"; git add app/src app/build.gradle.kts worker/src; git add -f debug.keystore; git diff --cached --quiet || git commit -m "GOBLE 1.2: real server chat, demo off, new model [skip ci]"; git push
+      - name: Test Worker chat endpoint (wait for Cloudflare deploy)
+        run: |
+          for i in $(seq 1 15); do curl -sS --max-time 90 -X POST https://goble.mido11mb.workers.dev/v1/chat/stream -H 'Content-Type: application/json' -H 'Authorization: Bearer ' -d '{"model":"gemini-3.5-flash-lite","systemInstruction":"Reply briefly.","contents":[{"role":"user","parts":[{"text":"Say hello in one word"}]}],"webSearch":false,"maxOutputTokens":64}' -o /tmp/chat.out; echo "attempt $i:"; head -c 600 /tmp/chat.out; echo; if grep -q 'candidates' /tmp/chat.out; then echo 'WORKER CHAT OK'; exit 0; fi; sleep 20; done; echo 'WORKER CHAT FAILED'; exit 1
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.3.1'
       - name: Build debug APK
-        run: |
-          if [ ! -f debug.keystore ]; then keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"; fi; gradle assembleDebug --stacktrace
-      - name: Commit applied changes and signing keystore
-        run: |
-          git config user.name "mido-mb"; git config user.email "mido11mb@gmail.com"; git add app/src app/build.gradle.kts worker/src; git add -f debug.keystore; git diff --cached --quiet || git commit -m "GOBLE 1.2: real server chat, demo off [skip ci]"; git push
+        run: gradle assembleDebug --stacktrace
       - name: Publish release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
