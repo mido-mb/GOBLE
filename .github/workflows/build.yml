@@ -1,0 +1,89 @@
+name: Build GOBLE APK
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply embedded server and settings changes
+        run: |
+          python3 - << 'PY'
+          import re, pathlib
+          URL='https://goble.mido11mb.workers.dev'
+          def edit(path, fn):
+              p=pathlib.Path(path); s=p.read_text(); s2=fn(s); p.write_text(s2); print(path, s!=s2)
+          def models(s):
+              s=re.sub(r'val serverUrl: String = "[^"]*"', f'val serverUrl: String = "{URL}"', s)
+              s=s.replace('val isServerConfigured: Boolean get() = serverUrl.isNotBlank() && hasToken','val isServerConfigured: Boolean get() = serverUrl.isNotBlank()')
+              return s
+          edit('app/src/main/java/com/example/domain/model/GobleModels.kt', models)
+          def prefs(s):
+              s=s.replace('serverUrl = prefs[Keys.SERVER_URL].orEmpty(),', f'serverUrl = prefs[Keys.SERVER_URL].orEmpty().ifBlank {{ "{URL}" }},')
+              s=re.sub(r'hasToken = encrypted\.isNotBlank\(\)','hasToken = true',s)
+              return s
+          edit('app/src/main/java/com/example/data/local/GoblePreferencesRepository.kt', prefs)
+          def provider(s):
+              s=s.replace('cleanUrl.isEmpty() || activationToken.isBlank()','cleanUrl.isEmpty()')
+              return s
+          edit('app/src/main/java/com/example/data/remote/CloudflareWorkerModelProvider.kt', provider)
+          def settings(s):
+              repl='''// Section 3: Embedded server status (no server link or key fields)
+                  SettingsCard(
+                      title = "الخادم والمهام الخلفية",
+                      subtitle = "الخادم مدمج في التطبيق، ما تحتاج تدخل حتى رابط ولا مفتاح",
+                      icon = Icons.Rounded.Cloud,
+                      testTag = "settings_embedded_server_card"
+                  ) {
+                      Text(
+                          text = "المهمة تتبعث للخادم وتكمل تخدم حتى لو خرجت من التطبيق، وترجع تلقى النتيجة كي تعاود تدخل. الحدود: الخطة المجانية عندها وقت وخطوات محدودة، ماشي كمبيوتر خدام 24/24.",
+                          style = MaterialTheme.typography.bodyMedium,
+                          color = MaterialTheme.colorScheme.onSurfaceVariant
+                      )
+                      Spacer(modifier = Modifier.height(12.dp))
+                      ServerStatusRow(status = serverStatus, message = serverStatusMessage)
+                      Spacer(modifier = Modifier.height(12.dp))
+                      OutlinedButton(onClick = onTestServer, modifier = Modifier.fillMaxWidth().testTag("settings_test_server_button")) {
+                          Text(text = "اختبار الخادم")
+                      }
+                  }
+
+                  '''
+              s2=re.sub(r'// Section 3:.*?// Section 4:', repl+'// Section 4:', s, flags=re.S)
+              return s2
+          edit('app/src/main/java/com/example/ui/screens/GobleSettingsScreen.kt', settings)
+          def gradle(s):
+              s=s.replace('versionCode = 1','versionCode = 2').replace('versionName = "1.0"','versionName = "1.1"')
+              s=re.sub(r'compileSdk\s*=\s*37','compileSdk = 35',s)
+              s=re.sub(r'targetSdk\s*=\s*37','targetSdk = 35',s)
+              return s
+          edit('app/build.gradle.kts', gradle)
+          PY
+      - name: Commit applied changes
+        run: |
+          git config user.name "mido-mb"
+          git config user.email "mido11mb@gmail.com"
+          git add -A
+          git diff --cached --quiet || git commit -m "Embed GOBLE server, remove server/key fields, background tasks [skip ci]"
+          git push || true
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - run: sdkmanager "platforms;android-35" "build-tools;35.0.0" || true
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+      - name: Build debug APK
+        run: gradle :app:assembleDebug --stacktrace
+      - name: Publish APK release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk GOBLE.apk
+          gh release create v1.1 GOBLE.apk --title "GOBLE 1.1" --notes "Embedded server, background tasks, no server/key fields, MIDO MB footer removed." || gh release upload v1.1 GOBLE.apk --clobber
