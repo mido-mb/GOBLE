@@ -847,21 +847,7 @@ fun GobleApp(
                         }
 
                         // Subtle persistent brand signature at the bottom of the app
-                        Text(
-                            text = stringResource(R.string.footer_signature),
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                letterSpacing = 2.sp,
-                                fontWeight = FontWeight.Medium,
-                            ),
-                            color = tokens.textSecondary.copy(alpha = 0.65f),
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 2.dp, bottom = 6.dp)
-                                .testTag("app_footer_signature"),
-                        )
-                    }
-                }
+                        
 
                 // Expanding circular reveal overlay when toggling theme
                 ThemeRevealOverlay(
