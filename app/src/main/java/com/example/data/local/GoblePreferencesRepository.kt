@@ -47,9 +47,9 @@ class GoblePreferencesRepository(private val context: Context) {
         val encrypted = prefs[Keys.ENCRYPTED_TOKEN].orEmpty()
         GoblePreferences(
             userName = prefs[Keys.USER_NAME].orEmpty(),
-            serverUrl = prefs[Keys.SERVER_URL].orEmpty().ifBlank { "https://goble.mido11mb.workers.dev" },
+            serverUrl = "https://goble.mido11mb.workers.dev",
             modelName = prefs[Keys.MODEL_NAME].orEmpty().ifBlank { "gemini-2.5-flash" },
-            hasActivationToken = encrypted.isNotBlank(),
+            hasActivationToken = true,
             themeMode = ThemeMode.fromId(prefs[Keys.THEME_MODE]),
             accentPreset = AccentPreset.fromId(prefs[Keys.ACCENT_PRESET]),
             customAccentHex = prefs[Keys.CUSTOM_ACCENT_HEX].orEmpty().ifBlank { "#5B5BD6" },
@@ -60,7 +60,7 @@ class GoblePreferencesRepository(private val context: Context) {
             remainingQuota = prefs[Keys.REMAINING_QUOTA],
             lastDraft = prefs[Keys.LAST_DRAFT].orEmpty(),
             webSearchEnabled = prefs[Keys.WEB_SEARCH_ENABLED] ?: false,
-            demoModeEnabled = prefs[Keys.DEMO_MODE_ENABLED] ?: true,
+            demoModeEnabled = false,
             motionMode = MotionMode.fromId(prefs[Keys.MOTION_MODE]),
             ambientEffectsEnabled = prefs[Keys.AMBIENT_EFFECTS_ENABLED] ?: true,
             soundEffectsEnabled = prefs[Keys.SOUND_EFFECTS_ENABLED] ?: false,

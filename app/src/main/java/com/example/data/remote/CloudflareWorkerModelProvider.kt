@@ -66,7 +66,7 @@ class CloudflareWorkerModelProvider : ModelProvider {
                     val bodyStr = resp.body?.string().orEmpty()
                     if (!resp.isSuccessful) {
                         return@withContext if (resp.code == 401) {
-                            HealthResult(ServerStatus.UNAUTHORIZED, message = "رمز التفعيل غير صالح")
+                            HealthResult(ServerStatus.UNAUTHORIZED, message = "تعذر الاتصال بالخادم")
                         } else {
                             HealthResult(ServerStatus.UNREACHABLE, message = "استجاب الخادم برمز ${resp.code}")
                         }
@@ -219,7 +219,7 @@ class CloudflareWorkerModelProvider : ModelProvider {
                     }.getOrNull()
                     val friendly = when (response.code) {
                         503 -> parsedMsg ?: "الخادم لم يُجهّز بعد"
-                        401 -> parsedMsg ?: "رمز التفعيل غير صالح. راجع الإعدادات."
+                        401 -> parsedMsg ?: "تعذر الاتصال بالخادم. أعد المحاولة لاحقاً."
                         429 -> parsedMsg ?: "وصلت للحد اليومي للطلبات. حاول غداً."
                         else -> parsedMsg ?: "حدث خطأ من الخادم (HTTP ${response.code})."
                     }

@@ -96,9 +96,9 @@ data class GobleModelOption(
 )
 
 val AVAILABLE_MODEL_OPTIONS = listOf(
-    GobleModelOption("gemini-2.5-flash", "GOBLE سريع", "استجابة سريعة ومتوازنة للاستخدام اليومي"),
+    GobleModelOption("gemini-3.5-flash-lite", "GOBLE سريع", "استجابة سريعة ومتوازنة للاستخدام اليومي"),
     GobleModelOption("gemini-2.5-pro", "GOBLE متعمق", "تحليل أعمق للبرمجة والمسائل المعقدة"),
-    GobleModelOption("gemini-2.5-flash-lite", "GOBLE خفيف", "أقل استهلاك وأسرع رد للأسئلة القصيرة"),
+    GobleModelOption("gemini-3.5-flash-lite-lite", "GOBLE خفيف", "أقل استهلاك وأسرع رد للأسئلة القصيرة"),
 )
 
 enum class ServerStatus {
@@ -148,7 +148,7 @@ data class PendingAttachment(
 data class GoblePreferences(
     val userName: String = "",
     val serverUrl: String = "https://goble.mido11mb.workers.dev",
-    val modelName: String = "gemini-2.5-flash",
+    val modelName: String = "gemini-3.5-flash-lite",
     val hasActivationToken: Boolean = false,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val accentPreset: AccentPreset = AccentPreset.VIOLET,
@@ -160,13 +160,13 @@ data class GoblePreferences(
     val remainingQuota: Int? = null,
     val lastDraft: String = "",
     val webSearchEnabled: Boolean = false,
-    val demoModeEnabled: Boolean = true,
+    val demoModeEnabled: Boolean = false,
     val motionMode: MotionMode = MotionMode.FULL,
     val ambientEffectsEnabled: Boolean = true,
     val soundEffectsEnabled: Boolean = false,
 ) {
     val isServerConfigured: Boolean
-        get() = serverUrl.trim().isNotEmpty() && hasActivationToken
+        get() = serverUrl.trim().isNotEmpty()
 }
 
 sealed interface GenerationState {
