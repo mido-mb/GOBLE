@@ -7,7 +7,9 @@ workers_dev = true
 DEFAULT_MODEL = "gemini-2.5-flash"
 DAILY_LIMIT = "200"
 
+[[kv_namespaces]]
+binding = "GOBLE_TASKS"
+id = "1c5c3ab7533a48d1956790bf10e25bcb"
+
 [triggers]
 crons = ["*/1 * * * *"]
-
-# GEMINI_API_KEY is a Cloudflare Secret only. Never put it here.
