@@ -57,8 +57,9 @@ jobs:
           edit('app/src/main/res/values/strings.xml', strings)
           def worker(s):
               s=s.replace('gemini-2.5-flash','gemini-3.5-flash-lite')
+              s=s.replace(',thinkingConfig:{thinkingBudget:0}','')
               s=re.sub(r'latestVersionCode:\s*\d+','latestVersionCode:3',s)
-              s=re.sub(r'latestVersionName:\s*"[^"]*"','latestVersionName:"1.2"',s)
+              s=re.sub(r"latestVersionName:\s*['\"][^'\"]*['\"]","latestVersionName:'1.2'",s)
               s=s.replace('https://github.com/mido-mb/GOBLE/releases/download/v1.1/GOBLE.apk','https://github.com/mido-mb/goble-downloads/releases/download/v1.2/GOBLE.apk')
               s=s.replace('https://github.com/mido-mb/GOBLE/releases/download/v1.2/GOBLE.apk','https://github.com/mido-mb/goble-downloads/releases/download/v1.2/GOBLE.apk')
               return s
@@ -71,6 +72,7 @@ jobs:
           assert URL in p
           assert 'hasActivationToken' not in m.split('isServerConfigured')[1].split('\n')[0]
           assert 'gemini-2.5-flash' not in w
+          assert 'thinkingBudget' not in w
           assert 'latestVersionCode:3' in w
           assert 'goble-downloads/releases/download/v1.2/GOBLE.apk' in w
           print('verified: demo off, embedded server, no token gate, new model, update v3 public')
@@ -81,7 +83,7 @@ jobs:
           git config user.name "mido-mb"; git config user.email "mido11mb@gmail.com"; git add app/src app/build.gradle.kts worker/src; git add -f debug.keystore; git diff --cached --quiet || git commit -m "GOBLE 1.2: real server chat, demo off, new model"; git push
       - name: Test Worker chat endpoint (wait for Cloudflare deploy)
         run: |
-          for i in $(seq 1 15); do curl -sS --max-time 90 -X POST https://goble.mido11mb.workers.dev/v1/chat/stream -H 'Content-Type: application/json' -H 'Authorization: Bearer ' -d '{"model":"gemini-3.5-flash-lite","systemInstruction":"Reply briefly.","contents":[{"role":"user","parts":[{"text":"Say hello in one word"}]}],"webSearch":false,"maxOutputTokens":64}' -o /tmp/chat.out; echo "attempt $i:"; head -c 600 /tmp/chat.out; echo; if grep -q 'candidates' /tmp/chat.out; then echo 'WORKER CHAT OK'; exit 0; fi; sleep 20; done; echo 'WORKER CHAT FAILED'; exit 1
+          for i in $(seq 1 15); do curl -sS --max-time 90 -X POST https://goble.mido11mb.workers.dev/v1/chat/stream -H 'Content-Type: application/json' -H 'Authorization: Bearer ' -d '{"model":"gemini-3.5-flash-lite","systemInstruction":"Reply briefly.","contents":[{"role":"user","parts":[{"text":"Say hello in one word"}]}],"webSearch":false,"maxOutputTokens":256}' -o /tmp/chat.out; echo "attempt $i:"; head -c 600 /tmp/chat.out; echo; if grep -q 'candidates' /tmp/chat.out; then echo 'WORKER CHAT OK'; exit 0; fi; sleep 20; done; echo 'WORKER CHAT FAILED'; exit 1
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.3.1'
