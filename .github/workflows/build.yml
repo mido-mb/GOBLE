@@ -73,11 +73,11 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
       - run: sdkmanager "platforms;android-35" "build-tools;35.0.0" || true
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.14.3'
+          gradle-version: '9.3.1'
       - name: Build debug APK
         run: gradle :app:assembleDebug --stacktrace
       - name: Publish APK release
