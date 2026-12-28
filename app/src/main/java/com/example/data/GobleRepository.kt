@@ -1,0 +1,234 @@
+package com.example.data
+
+import com.example.data.local.ArtifactEntity
+import com.example.data.local.AssistantEntity
+import com.example.data.local.GobleDao
+import com.example.data.local.GoblePreferencesRepository
+import com.example.data.local.MemoryEntity
+import com.example.data.local.MessageEntity
+import com.example.data.local.ProjectEntity
+import com.example.data.local.ReminderEntity
+import com.example.data.local.SessionEntity
+import com.example.BuildConfig
+import com.example.data.util.ExportHelper
+import com.example.domain.model.GoblePreferences
+import com.example.domain.model.ResponseStyle
+import com.example.domain.model.ThemeMode
+import com.example.domain.model.UpdateCheckState
+import com.example.domain.provider.ChatTurn
+import com.example.domain.provider.HealthResult
+import com.example.domain.provider.ModelProvider
+import com.example.domain.provider.StreamEvent
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+
+class GobleRepository(
+    private val dao: GobleDao,
+    val preferencesRepository: GoblePreferencesRepository,
+    val modelProvider: ModelProvider,
+) {
+    val preferences: Flow<GoblePreferences> = preferencesRepository.preferences
+
+    // Sessions
+    val sessions: Flow<List<SessionEntity>> = dao.observeSessions()
+    val savedMessages: Flow<List<MessageEntity>> = dao.observeSavedMessages()
+    val artifacts: Flow<List<ArtifactEntity>> = dao.observeArtifacts()
+    val projects: Flow<List<ProjectEntity>> = dao.observeProjects()
+    val assistants: Flow<List<AssistantEntity>> = dao.observeAssistants()
+    val memories: Flow<List<MemoryEntity>> = dao.observeMemories()
+    val reminders: Flow<List<ReminderEntity>> = dao.observeReminders()
+
+    fun observeMessages(sessionId: Long): Flow<List<MessageEntity>> = dao.observeMessages(sessionId)
+
+    suspend fun getSession(id: Long): SessionEntity? = dao.getSessionById(id)
+
+    suspend fun getMessagesOnce(sessionId: Long): List<MessageEntity> = dao.getMessagesOnce(sessionId)
+
+    suspend fun createSession(
+        title: String,
+        projectId: Long? = null,
+        assistantId: Long? = null,
+    ): Long {
+        val now = System.currentTimeMillis()
+        return dao.insertSession(
+            SessionEntity(
+                title = title.trim().ifBlank { "محادثة جديدة" }.take(60),
+                projectId = projectId,
+                assistantId = assistantId,
+                createdAt = now,
+                updatedAt = now,
+            )
+        )
+    }
+
+    suspend fun renameSession(session: SessionEntity, title: String) {
+        val clean = title.trim()
+        if (clean.isNotEmpty()) {
+            dao.updateSession(session.copy(title = clean.take(60), updatedAt = System.currentTimeMillis()))
+        }
+    }
+
+    suspend fun togglePinSession(session: SessionEntity) {
+        dao.updateSession(session.copy(isPinned = !session.isPinned))
+    }
+
+    suspend fun deleteSession(session: SessionEntity) {
+        dao.deleteSession(session)
+    }
+
+    suspend fun touchSession(sessionId: Long) {
+        val session = dao.getSessionById(sessionId) ?: return
+        dao.updateSession(session.copy(updatedAt = System.currentTimeMillis()))
+    }
+
+    // Messages
+    suspend fun addMessage(
+        sessionId: Long,
+        role: String,
+        content: String,
+        attachmentName: String? = null,
+        attachmentKind: String? = null,
+        attachmentPath: String? = null,
+        isTruncated: Boolean = false,
+    ): Long {
+        val id = dao.insertMessage(
+            MessageEntity(
+                sessionId = sessionId,
+                role = role,
+                content = content,
+                attachmentName = attachmentName,
+                attachmentKind = attachmentKind,
+                attachmentPath = attachmentPath,
+                isTruncated = isTruncated,
+            )
+        )
+        touchSession(sessionId)
+        return id
+    }
+
+    suspend fun updateMessage(message: MessageEntity) = dao.updateMessage(message)
+
+    suspend fun deleteMessagesAfter(sessionId: Long, afterMessageId: Long) =
+        dao.deleteMessagesAfter(sessionId, afterMessageId)
+
+    // Artifacts
+    suspend fun saveArtifact(artifact: ArtifactEntity): Long = dao.insertArtifact(artifact)
+    suspend fun getArtifactVersions(groupId: String): List<ArtifactEntity> = dao.getArtifactVersions(groupId)
+    suspend fun deleteArtifactGroup(groupId: String) = dao.deleteArtifactGroup(groupId)
+
+    // Projects
+    suspend fun saveProject(name: String, instructions: String, filesSummary: String = ""): Long =
+        dao.insertProject(ProjectEntity(name = name.trim(), instructions = instructions.trim(), filesSummary = filesSummary))
+
+    suspend fun updateProject(project: ProjectEntity) = dao.updateProject(project.copy(updatedAt = System.currentTimeMillis()))
+    suspend fun deleteProject(project: ProjectEntity) = dao.deleteProject(project)
+
+    // Assistants
+    suspend fun saveAssistant(name: String, iconKey: String, instructions: String): Long =
+        dao.insertAssistant(AssistantEntity(name = name.trim(), iconKey = iconKey, instructions = instructions.trim()))
+
+    suspend fun updateAssistant(assistant: AssistantEntity) = dao.updateAssistant(assistant)
+    suspend fun deleteAssistant(assistant: AssistantEntity) = dao.deleteAssistant(assistant)
+
+    // Memory
+    suspend fun addMemory(content: String): Long = dao.insertMemory(MemoryEntity(content = content.trim()))
+    suspend fun updateMemory(memory: MemoryEntity, newContent: String) =
+        dao.updateMemory(memory.copy(content = newContent.trim(), updatedAt = System.currentTimeMillis()))
+
+    suspend fun deleteMemory(memory: MemoryEntity) = dao.deleteMemory(memory)
+    suspend fun getMemoriesOnce(): List<MemoryEntity> = dao.getMemoriesOnce()
+
+    // Reminders
+    suspend fun addReminder(title: String, triggerAtMillis: Long): Long =
+        dao.insertReminder(ReminderEntity(title = title.trim(), triggerAtMillis = triggerAtMillis))
+
+    suspend fun toggleReminderDone(reminder: ReminderEntity) =
+        dao.updateReminder(reminder.copy(isDone = !reminder.isDone))
+
+    suspend fun deleteReminder(reminder: ReminderEntity) = dao.deleteReminder(reminder)
+
+    // Server & AI
+    suspend fun checkServerHealth(): HealthResult {
+        val prefs = preferencesRepository.preferences.first()
+        val token = preferencesRepository.getDecryptedToken()
+        val result = modelProvider.checkHealth(prefs.serverUrl, token)
+        if (result.remaining != null) {
+            preferencesRepository.setRemainingQuota(result.remaining)
+        }
+        return result
+    }
+
+    suspend fun checkForUpdate(): UpdateCheckState {
+        val prefs = preferencesRepository.preferences.first()
+        return modelProvider.checkForUpdate(
+            serverUrl = prefs.serverUrl,
+            currentVersionCode = BuildConfig.VERSION_CODE,
+            currentVersionName = BuildConfig.VERSION_NAME,
+        )
+    }
+
+    suspend fun streamAssistantReply(
+        systemInstruction: String,
+        turns: List<ChatTurn>,
+        overrideWebSearch: Boolean? = null,
+    ): Flow<StreamEvent> {
+        val prefs = preferencesRepository.preferences.first()
+        val token = preferencesRepository.getDecryptedToken()
+        return modelProvider.streamChat(
+            serverUrl = prefs.serverUrl,
+            activationToken = token,
+            model = prefs.modelName,
+            systemInstruction = systemInstruction,
+            turns = turns,
+            webSearch = overrideWebSearch ?: prefs.webSearchEnabled,
+        )
+    }
+
+    suspend fun buildSystemInstruction(
+        baseStyle: ResponseStyle,
+        memoryEnabled: Boolean,
+        projectInstructions: String? = null,
+        assistantInstructions: String? = null,
+    ): String = buildString {
+        appendLine("أنت GOBLE، مساعد ذكاء اصطناعي عربي ودود وصادق ومباشر.")
+        appendLine("ترد بلغة المستخدم، بدون تملق أو مبالغة، وتقول \"لا أعرف\" عند الشك ولا تختلق أي مصادر.")
+        appendLine("ترفض الطلبات الضارة بلطف ووضوح.")
+        appendLine(baseStyle.systemHint)
+        if (!assistantInstructions.isNullOrBlank()) {
+            appendLine("\nتعليمات المساعد المخصص:\n$assistantInstructions")
+        }
+        if (!projectInstructions.isNullOrBlank()) {
+            appendLine("\nتعليمات المشروع:\n$projectInstructions")
+        }
+        if (memoryEnabled) {
+            val mems = dao.getMemoriesOnce()
+            if (mems.isNotEmpty()) {
+                appendLine("\nمعلومات يتذكرها GOBLE عن المستخدم:")
+                mems.take(15).forEach { appendLine("- ${it.content}") }
+            }
+        }
+    }
+
+    // Export & Clear
+    suspend fun exportAllAsJson(): String {
+        return ExportHelper.exportAllDataJson(
+            sessions = dao.getAllSessionsOnce(),
+            messages = dao.getAllMessagesOnce(),
+            artifacts = dao.observeArtifacts().first(),
+            projects = dao.observeProjects().first(),
+            memories = dao.getMemoriesOnce(),
+        )
+    }
+
+    suspend fun clearAllLocalData() {
+        dao.deleteAllSessions()
+        dao.deleteAllArtifacts()
+        dao.deleteAllProjects()
+        dao.deleteAllAssistants()
+        dao.deleteAllMemories()
+        dao.deleteAllReminders()
+        preferencesRepository.clearAllPreferencesKeepingServer()
+    }
+
+    suspend fun setThemeMode(mode: ThemeMode) = preferencesRepository.setThemeMode(mode)
+}

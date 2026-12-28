@@ -1,0 +1,6 @@
+{
+  "name": "GOBLE",
+  "description": "GOBLE مساعد ذكاء اصطناعي عربي هادئ وشامل: محادثة حية، مخرجات قابلة للتحرير، دراسة، بحث معمق، تحليل جداول، ومحادثة صوتية.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

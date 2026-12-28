@@ -1,0 +1,195 @@
+<resources>
+    <string name="app_name">GOBLE</string>
+    <string name="brand_name">GOBLE</string>
+    <string name="brand_subtitle">مساعدك العربي الهادئ والذكي</string>
+
+    <!-- Navigation & Drawer -->
+    <string name="nav_home">الرئيسية</string>
+    <string name="nav_chat">المحادثة</string>
+    <string name="nav_artifacts">المخرجات</string>
+    <string name="nav_projects">المشاريع</string>
+    <string name="nav_assistants">المساعدون</string>
+    <string name="nav_memory">الذاكرة</string>
+    <string name="nav_saved">المحفوظات</string>
+    <string name="nav_tools">الأدوات</string>
+    <string name="nav_settings">الإعدادات</string>
+    <string name="drawer_new_chat">محادثة جديدة</string>
+    <string name="drawer_temporary_chat">محادثة مؤقتة</string>
+    <string name="drawer_search_hint">ابحث في المحادثات…</string>
+    <string name="drawer_pinned">مثبّتة</string>
+    <string name="drawer_today">اليوم</string>
+    <string name="drawer_yesterday">أمس</string>
+    <string name="drawer_earlier">سابقة</string>
+    <string name="drawer_empty_chats">لا توجد محادثات محفوظة بعد</string>
+    <string name="drawer_no_results">لا توجد نتائج مطابقة</string>
+    <string name="drawer_section_workspace">مساحة العمل</string>
+    <string name="drawer_section_chats">المحادثات</string>
+
+    <!-- Time-based Greetings -->
+    <string name="greeting_morning">صباح الخير</string>
+    <string name="greeting_afternoon">طاب يومك</string>
+    <string name="greeting_evening">مساء الخير</string>
+    <string name="greeting_night">أهلاً بك</string>
+    <string name="home_prompt_hint">اسأل GOBLE…</string>
+    <string name="home_subtitle">بماذا يمكنني مساعدتك الآن؟</string>
+
+    <!-- Server Status -->
+    <string name="server_not_configured">الخادم لم يُجهّز بعد</string>
+    <string name="server_not_configured_desc">أضف رابط الخادم ورمز التفعيل من الإعدادات للبدء باستخدام المحادثة الحية.</string>
+    <string name="server_configured_idle">تم حفظ الإعدادات — جاهز للفحص</string>
+    <string name="server_checking">جارٍ فحص الخادم…</string>
+    <string name="server_online">الخادم متصل وجاهز</string>
+    <string name="server_key_missing">الخادم متصل لكن مفتاح GEMINI_API_KEY غير مضاف بعد</string>
+    <string name="server_unauthorized">رمز التفعيل غير صالح</string>
+    <string name="server_unreachable">تعذر الوصول إلى الخادم</string>
+    <string name="action_open_settings">فتح الإعدادات</string>
+    <string name="action_test_server">فحص الاتصال</string>
+
+    <!-- Settings -->
+    <string name="settings_title">الإعدادات</string>
+    <string name="settings_section_server">الخادم والتفعيل</string>
+    <string name="settings_server_url">رابط الخادم</string>
+    <string name="settings_server_url_hint">https://your-worker.workers.dev</string>
+    <string name="settings_activation_token">رمز التفعيل</string>
+    <string name="settings_activation_token_hint">يُحفظ مشفراً على جهازك</string>
+    <string name="settings_model_name">اسم النموذج</string>
+    <string name="settings_model_name_hint">gemini-2.5-flash</string>
+    <string name="settings_save_server">حفظ إعدادات الخادم</string>
+    <string name="settings_server_saved">تم حفظ إعدادات الخادم بأمان</string>
+    <string name="settings_encrypted_note">يُشفّر رمز التفعيل بمفتاح جهاز Android Keystore ولا يُرسل لأي طرف ثالث.</string>
+    <string name="settings_section_appearance">المظهر والقراءة</string>
+    <string name="settings_theme_system">تلقائي</string>
+    <string name="settings_theme_light">عاجي فاتح</string>
+    <string name="settings_theme_dark">رمادي دافئ</string>
+    <string name="settings_font_scale">حجم الخط</string>
+    <string name="settings_response_style">أسلوب الرد</string>
+    <string name="style_concise">مختصر</string>
+    <string name="style_balanced">متوازن</string>
+    <string name="style_detailed">مفصل</string>
+    <string name="settings_section_security">الخصوصية والأمان</string>
+    <string name="settings_biometric_lock">قفل التطبيق بالبصمة</string>
+    <string name="settings_biometric_unavailable">المصادقة الحيوية غير متوفرة على هذا الجهاز</string>
+    <string name="settings_memory_enabled">تفعيل الذاكرة الشخصية</string>
+    <string name="settings_section_data">إدارة البيانات</string>
+    <string name="settings_export_all">تصدير جميع البيانات (JSON)</string>
+    <string name="settings_clear_all">مسح جميع البيانات</string>
+    <string name="settings_clear_confirm_title">مسح جميع البيانات؟</string>
+    <string name="settings_clear_confirm_body">سيتم حذف المحادثات والمخرجات والمشاريع والذاكرة نهائياً من هذا الجهاز.</string>
+    <string name="settings_remaining_quota">الطلبات المتبقية اليوم: %1$d</string>
+    <string name="settings_section_about">حول GOBLE</string>
+    <string name="settings_about_desc">مساعد عربي يحترم خصوصيتك. بدون إعلانات أو طلبات خفية.</string>
+
+    <!-- Chat & Actions -->
+    <string name="chat_temp_badge">مؤقتة — لا تُحفظ</string>
+    <string name="chat_search_in_hint">ابحث داخل المحادثة…</string>
+    <string name="chat_generating">جارٍ الكتابة…</string>
+    <string name="chat_stopped">تم إيقاف التوليد</string>
+    <string name="action_send">إرسال</string>
+    <string name="action_stop">إيقاف</string>
+    <string name="action_continue">أكمل</string>
+    <string name="action_retry">إعادة المحاولة</string>
+    <string name="action_regenerate">إعادة التوليد</string>
+    <string name="action_edit">تعديل</string>
+    <string name="action_copy">نسخ</string>
+    <string name="action_copy_code">نسخ الكود</string>
+    <string name="action_share">مشاركة</string>
+    <string name="action_speak">قراءة صوتية</string>
+    <string name="action_stop_speak">إيقاف القراءة</string>
+    <string name="action_like">إعجاب</string>
+    <string name="action_dislike">غير مفيد</string>
+    <string name="action_save_msg">حفظ الرسالة</string>
+    <string name="action_pin">تثبيت</string>
+    <string name="action_unpin">إلغاء التثبيت</string>
+    <string name="action_rename">إعادة تسمية</string>
+    <string name="action_delete">حذف</string>
+    <string name="action_cancel">إلغاء</string>
+    <string name="action_save">حفظ</string>
+    <string name="action_close">إغلاق</string>
+    <string name="action_back">رجوع</string>
+    <string name="action_add">إضافة</string>
+    <string name="action_download">تنزيل</string>
+    <string name="action_undo">تراجع</string>
+    <string name="action_export_md">تصدير Markdown</string>
+    <string name="action_export_pdf">تصدير PDF</string>
+    <string name="copied_toast">تم النسخ</string>
+    <string name="code_copied_toast">تم نسخ الكود</string>
+
+    <!-- Attachments & Voice -->
+    <string name="attach_camera">الكاميرا</string>
+    <string name="attach_photo">صورة</string>
+    <string name="attach_pdf">PDF</string>
+    <string name="attach_file">ملف نصي</string>
+    <string name="attach_too_large">حجم الملف يتجاوز الحد المسموح (4 ميغابايت)</string>
+    <string name="attach_load_error">تعذر قراءة المرفق</string>
+    <string name="voice_dictate">إملاء صوتي</string>
+    <string name="voice_listening">أستمع إليك…</string>
+    <string name="voice_permission_needed">يلزم إذن الميكروفون لاستخدام الصوت</string>
+
+    <!-- Artifacts Canvas -->
+    <string name="artifacts_title">المخرجات والتحرير</string>
+    <string name="artifacts_empty">ستظهر الأكواد والمستندات وصفحات HTML الناتجة عن المحادثات هنا كبطاقات قابلة للمعاينة والتعديل.</string>
+    <string name="artifact_preview">معاينة</string>
+    <string name="artifact_edit">تحرير</string>
+    <string name="artifact_versions">الإصدارات</string>
+    <string name="artifact_replace_selection">تعديل التحديد</string>
+    <string name="artifact_isolated_note">معاينة معزولة: بلا إنترنت أو وصول للملفات أو جسور JavaScript.</string>
+
+    <!-- Projects, Assistants, Memory -->
+    <string name="projects_title">المشاريع</string>
+    <string name="projects_empty">أنشئ مشروعاً لتجميع تعليماته وملفاته في مكان واحد.</string>
+    <string name="project_new">مشروع جديد</string>
+    <string name="project_name_hint">اسم المشروع</string>
+    <string name="project_instructions_hint">تعليمات المشروع</string>
+    <string name="assistants_title">المساعدون المخصصون</string>
+    <string name="assistants_empty">أنشئ مساعداً مخصصاً باسم وأيقونة وتعليمات تناسب عملك.</string>
+    <string name="assistant_new">مساعد جديد</string>
+    <string name="assistant_name_hint">اسم المساعد</string>
+    <string name="assistant_instructions_hint">تعليمات وشخصية المساعد</string>
+    <string name="memory_title">الذاكرة</string>
+    <string name="memory_empty">لا توجد عناصر في الذاكرة بعد. أضف ما تريد أن يتذكره GOBLE.</string>
+    <string name="memory_add_hint">أضف معلومة أو تفضيلاً…</string>
+    <string name="saved_title">الرسائل المحفوظة</string>
+    <string name="saved_empty">لم تحفظ أي رسالة بعد.</string>
+
+    <!-- Phase 9 Advanced Tools -->
+    <string name="tools_title">أدوات متقدمة</string>
+    <string name="tool_live_voice">محادثة صوتية مباشرة</string>
+    <string name="tool_live_voice_desc">تحدث واستمع مع إمكانية المقاطعة الفورية</string>
+    <string name="tool_study">وضع الدراسة</string>
+    <string name="tool_study_desc">شرح متدرج، اختبارات سريعة، وبطاقات مراجعة</string>
+    <string name="tool_research">البحث المعمق</string>
+    <string name="tool_research_desc">خطة واضحة بموافقتك وتقرير بمصادره</string>
+    <string name="tool_reminders">التذكيرات المحلية</string>
+    <string name="tool_reminders_desc">تذكيرات تعمل على الجهاز دون استدعاء النموذج</string>
+    <string name="tool_spreadsheet">تحليل CSV / Excel</string>
+    <string name="tool_spreadsheet_desc">حسابات دقيقة ورسوم بيانية محلية بالكامل</string>
+    <string name="tool_translate">المترجم</string>
+    <string name="tool_translate_desc">ترجمة النصوص والصور والصوت بوضوح</string>
+    <string name="tool_web_search">بحث الويب</string>
+    <string name="tool_web_search_desc">متاح فقط عند تفعيل أداة البحث المجانية في الخادم</string>
+
+    <!-- Dialogs & Content Descriptions -->
+    <string name="dialog_delete_chat">حذف المحادثة؟</string>
+    <string name="dialog_delete_chat_body">سيتم حذف هذه المحادثة نهائياً من الجهاز.</string>
+    <string name="dialog_rename_chat">إعادة تسمية المحادثة</string>
+    <string name="dialog_rename_hint">العنوان الجديد</string>
+    <string name="dialog_edit_message">تعديل الرسالة</string>
+    <string name="cd_open_drawer">فتح القائمة الجانبية</string>
+    <string name="cd_goble_logo">شعار GOBLE</string>
+    <string name="cd_toggle_theme">تبديل المظهر</string>
+    <string name="cd_attach">إرفاق</string>
+    <string name="cd_remove_attachment">إزالة المرفق</string>
+    <string name="cd_more_options">خيارات إضافية</string>
+    <string name="cd_search_chat">بحث داخل المحادثة</string>
+
+    <!-- Biometric Lock -->
+    <string name="lock_title">GOBLE مقفل</string>
+    <string name="lock_subtitle">تحقق من هويتك للمتابعة</string>
+    <string name="lock_unlock">فتح القفل</string>
+
+    <!-- Widget & Shortcuts -->
+    <string name="widget_ask_label">اسأل GOBLE</string>
+    <string name="shortcut_voice">محادثة صوتية</string>
+    <string name="shortcut_camera">كاميرا وسؤال</string>
+    <string name="footer_signature">MIDO MB</string>
+</resources>
