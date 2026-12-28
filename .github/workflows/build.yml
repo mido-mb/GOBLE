@@ -12,7 +12,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Apply embedded server and settings changes
         run: |
-          python3 - << 'PY'
+          git fetch --unshallow || true; git show afc5680:app/src/main/java/com/example/ui/GobleApp.kt > app/src/main/java/com/example/ui/GobleApp.kt; sed -i 's/>MIDO MB</></' app/src/main/res/values/strings.xml; python3 - << 'PY'
           import re, pathlib
           URL='https://goble.mido11mb.workers.dev'
           def edit(path, fn):
