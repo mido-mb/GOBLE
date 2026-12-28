@@ -1,20 +1,13 @@
-name = "goble-worker"
+name = "goble"
 main = "src/index.ts"
 compatibility_date = "2025-01-01"
+workers_dev = true
 
 [vars]
-# Default model from official Gemini API docs (can be overridden by client if allowed)
 DEFAULT_MODEL = "gemini-2.5-flash"
-# Daily request limit per activation token
-DAILY_LIMIT = "40"
+DAILY_LIMIT = "200"
 
-# IMPORTANT — DO NOT PUT SECRETS HERE!
-# Configure these securely in Cloudflare Dashboard:
-#   Worker -> Settings -> Variables and Secrets -> Add Secret:
-#     GEMINI_API_KEY      = (your Gemini API key, kept empty in repo)
-#     ACTIVATION_TOKENS   = comma-separated allowed tokens, e.g. tok_abc123,tok_xyz789
-#
-# Optional KV namespace for persistent daily rate limiting across edge restarts:
-# [[kv_namespaces]]
-# binding = "GOBLE_QUOTA"
-# id = "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"
+[triggers]
+crons = ["*/1 * * * *"]
+
+# GEMINI_API_KEY is a Cloudflare Secret only. Never put it here.
