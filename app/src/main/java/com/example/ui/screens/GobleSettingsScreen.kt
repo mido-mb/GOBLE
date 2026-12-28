@@ -383,12 +383,12 @@ fun GobleSettingsScreen(
             }
         }
 
-        // Section 3: Embedded server status (no server link or key fields)
+        item { // Section 3 embedded server
         SettingsCard(
             title = "الخادم والمهام الخلفية",
-            subtitle = "الخادم مدمج في التطبيق، ما تحتاج تدخل حتى رابط ولا مفتاح",
-            icon = Icons.Rounded.Cloud,
-            testTag = "settings_embedded_server_card"
+            
+            
+            modifier = Modifier.testTag("settings_embedded_server_card")
         ) {
             Text(
                 text = "المهمة تتبعث للخادم وتكمل تخدم حتى لو خرجت من التطبيق، وترجع تلقى النتيجة كي تعاود تدخل. الحدود: الخطة المجانية عندها وقت وخطوات محدودة، ماشي كمبيوتر خدام 24/24.",
@@ -396,14 +396,14 @@ fun GobleSettingsScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(modifier = Modifier.height(12.dp))
-            ServerStatusRow(status = serverStatus, message = serverStatusMessage)
+            Text(text = serverStatusMessage ?: serverStatus.name, style = MaterialTheme.typography.bodyMedium)
             Spacer(modifier = Modifier.height(12.dp))
             OutlinedButton(onClick = onTestServer, modifier = Modifier.fillMaxWidth().testTag("settings_test_server_button")) {
                 Text(text = "اختبار الخادم")
             }
         }
 
-        // Section 4: Privacy & Security
+        } // Section 4: Privacy & Security
         item {
             SettingsCard(title = stringResource(R.string.settings_section_security)) {
                 SwitchRow(
