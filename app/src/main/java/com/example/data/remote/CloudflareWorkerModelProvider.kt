@@ -42,7 +42,7 @@ class CloudflareWorkerModelProvider : ModelProvider {
     override suspend fun checkHealth(serverUrl: String, activationToken: String): HealthResult =
         withContext(Dispatchers.IO) {
             val cleanUrl = serverUrl.trim().trimEnd('/')
-            if (cleanUrl.isEmpty() || activationToken.isBlank()) {
+            if (cleanUrl.isEmpty()) {
                 return@withContext HealthResult(
                     status = ServerStatus.NOT_CONFIGURED,
                     message = "الخادم لم يُجهّز بعد",
@@ -159,7 +159,7 @@ class CloudflareWorkerModelProvider : ModelProvider {
         maxOutputTokens: Int,
     ): Flow<StreamEvent> = callbackFlow {
         val cleanUrl = serverUrl.trim().trimEnd('/')
-        if (cleanUrl.isEmpty() || activationToken.isBlank()) {
+        if (cleanUrl.isEmpty()) {
             trySend(StreamEvent.Failed("الخادم لم يُجهّز بعد", serverNotConfigured = true))
             close()
             return@callbackFlow

@@ -383,108 +383,23 @@ fun GobleSettingsScreen(
             }
         }
 
-        // Section 3: Server & Encrypted Activation Token
-        item {
-            SettingsCard(
-                title = stringResource(R.string.settings_section_server),
-                modifier = Modifier.gobleEnter(key = "settings_server", delayMs = motion.staggerDelay(3)),
-            ) {
-                val (statusText, statusColor) = when (serverStatus) {
-                    ServerStatus.ONLINE -> stringResource(R.string.server_online) to tokens.success
-                    ServerStatus.CHECKING -> stringResource(R.string.server_checking) to tokens.accent
-                    ServerStatus.KEY_MISSING -> stringResource(R.string.server_key_missing) to tokens.warning
-                    ServerStatus.UNAUTHORIZED -> stringResource(R.string.server_unauthorized) to tokens.error
-                    ServerStatus.UNREACHABLE -> (serverStatusMessage ?: stringResource(R.string.server_unreachable)) to tokens.error
-                    ServerStatus.CONFIGURED_IDLE -> stringResource(R.string.server_configured_idle) to tokens.accent
-                    ServerStatus.NOT_CONFIGURED -> stringResource(R.string.server_not_configured) to tokens.warning
-                }
-
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (serverStatus == ServerStatus.CHECKING) {
-                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                    } else {
-                        Icon(
-                            imageVector = if (serverStatus == ServerStatus.ONLINE) Icons.Rounded.CheckCircle else Icons.Rounded.CloudOff,
-                            contentDescription = null,
-                            tint = statusColor,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                    Text(statusText, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = statusColor)
-                }
-
-                OutlinedTextField(
-                    value = serverUrlDraft,
-                    onValueChange = { serverUrlDraft = it },
-                    label = { Text(stringResource(R.string.settings_server_url)) },
-                    placeholder = { Text(stringResource(R.string.settings_server_url_hint)) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth().testTag("settings_server_url_input"),
-                )
-
-                OutlinedTextField(
-                    value = tokenDraft,
-                    onValueChange = { tokenDraft = it },
-                    label = { Text(stringResource(R.string.settings_activation_token)) },
-                    placeholder = {
-                        Text(if (preferences.hasActivationToken) "•••••••• (محفوظ ومشفّر)" else stringResource(R.string.settings_activation_token_hint))
-                    },
-                    singleLine = true,
-                    visualTransformation = if (showToken) VisualTransformation.None else PasswordVisualTransformation(),
-                    trailingIcon = {
-                        IconButton(onClick = { showToken = !showToken }) {
-                            Icon(if (showToken) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, null)
-                        }
-                    },
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth().testTag("settings_activation_token_input"),
-                )
-
-                OutlinedTextField(
-                    value = modelDraft,
-                    onValueChange = { modelDraft = it },
-                    label = { Text(stringResource(R.string.settings_model_name)) },
-                    placeholder = { Text(stringResource(R.string.settings_model_name_hint)) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Icon(Icons.Rounded.Lock, null, tint = tokens.textSecondary, modifier = Modifier.size(15.dp))
-                    Text(stringResource(R.string.settings_encrypted_note), style = MaterialTheme.typography.bodySmall, color = tokens.textSecondary)
-                }
-
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(
-                        onClick = {
-                            feedback.perform(GobleFeedbackEvent.SEND)
-                            onSaveServerConfig(serverUrlDraft, if (tokenDraft.isNotEmpty()) tokenDraft else null, modelDraft)
-                            tokenDraft = ""
-                        },
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(1f).goblePressScale().testTag("settings_save_server"),
-                    ) {
-                        Text(stringResource(R.string.settings_save_server))
-                    }
-                    OutlinedButton(
-                        onClick = {
-                            feedback.perform(GobleFeedbackEvent.TAP)
-                            onTestServer()
-                        },
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.goblePressScale().testTag("settings_test_server"),
-                    ) {
-                        Text(stringResource(R.string.action_test_server))
-                    }
-                }
-
-                if (preferences.hasActivationToken) {
-                    TextButton(onClick = onClearToken) {
-                        Text("إزالة رمز التفعيل المحفوظ", color = tokens.error)
-                    }
-                }
+        // Section 3: Embedded server status (no server link or key fields)
+        SettingsCard(
+            title = "الخادم والمهام الخلفية",
+            subtitle = "الخادم مدمج في التطبيق، ما تحتاج تدخل حتى رابط ولا مفتاح",
+            icon = Icons.Rounded.Cloud,
+            testTag = "settings_embedded_server_card"
+        ) {
+            Text(
+                text = "المهمة تتبعث للخادم وتكمل تخدم حتى لو خرجت من التطبيق، وترجع تلقى النتيجة كي تعاود تدخل. الحدود: الخطة المجانية عندها وقت وخطوات محدودة، ماشي كمبيوتر خدام 24/24.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            ServerStatusRow(status = serverStatus, message = serverStatusMessage)
+            Spacer(modifier = Modifier.height(12.dp))
+            OutlinedButton(onClick = onTestServer, modifier = Modifier.fillMaxWidth().testTag("settings_test_server_button")) {
+                Text(text = "اختبار الخادم")
             }
         }
 

@@ -147,7 +147,7 @@ data class PendingAttachment(
 @Immutable
 data class GoblePreferences(
     val userName: String = "",
-    val serverUrl: String = "",
+    val serverUrl: String = "https://goble.mido11mb.workers.dev",
     val modelName: String = "gemini-2.5-flash",
     val hasActivationToken: Boolean = false,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,

@@ -47,7 +47,7 @@ class GoblePreferencesRepository(private val context: Context) {
         val encrypted = prefs[Keys.ENCRYPTED_TOKEN].orEmpty()
         GoblePreferences(
             userName = prefs[Keys.USER_NAME].orEmpty(),
-            serverUrl = prefs[Keys.SERVER_URL].orEmpty(),
+            serverUrl = prefs[Keys.SERVER_URL].orEmpty().ifBlank { "https://goble.mido11mb.workers.dev" },
             modelName = prefs[Keys.MODEL_NAME].orEmpty().ifBlank { "gemini-2.5-flash" },
             hasActivationToken = encrypted.isNotBlank(),
             themeMode = ThemeMode.fromId(prefs[Keys.THEME_MODE]),
