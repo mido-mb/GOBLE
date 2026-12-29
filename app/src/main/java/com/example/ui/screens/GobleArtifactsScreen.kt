@@ -2,7 +2,6 @@ package com.example.ui.screens
 
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
-import androidx.compose.foundation.ExperimentalFoundationApi
 import com.example.extra.ConvertToApkDialog
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -110,7 +109,7 @@ fun GobleArtifactsScreen(
         AlertDialog(onDismissRequest = { convertMenuArtifact = null }, title = { Text(art.title) }, text = { Text("اختر إجراءً لهذا الملف") }, confirmButton = { TextButton(onClick = { convertMenuArtifact = null; convertArtifact = art }) { Text("تحويل إلى APK") } }, dismissButton = { TextButton(onClick = { convertMenuArtifact = null }) { Text("إلغاء") } })
     }
     convertArtifact?.let { art ->
-        com.example.extra.ConvertToApkDialog(title = art.title, html = art.content, onDismiss = { convertArtifact = null })
+        com.example.extra.ConvertToApkDialog(name = art.title, html = art.content, onDismiss = { convertArtifact = null })
     }
     val motion = LocalGobleMotion.current
 
