@@ -1,5 +1,7 @@
 package com.example.ui
 
+import com.example.ui.components.GobleInAppUpdateScreen
+
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -277,32 +279,30 @@ fun GobleApp(
         pendingReminderAction = null
     }
 
-    fun triggerVoiceDictation(autoSendToChat: Boolean = false) {
-        if (isListening) {
-            viewModel.speechManager.stopListening()
-            return
-        }
-        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-        if (!granted) {
-            audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-            return
-        }
+    fun startLiveVoiceListening() {
+        if (!liveVoiceActive || viewModel.speechManager.isListening.value) return
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) { liveVoicePendingPermission = true; audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO); return }
         viewModel.speechManager.startListening(
             onResult = { spoken ->
-                if (autoSendToChat) {
-                    viewModel.sendPrompt(
-                        overrideText = spoken,
-                        onSessionReady = {
-                            if (currentRoute != "chat") navController.navigate("chat") { launchSingleTop = true }
-                        },
-                        onVoiceReply = { reply -> viewModel.speechManager.speak(reply) },
-                    )
-                } else {
-                    viewModel.updateDraft((draftText + " " + spoken).trim())
-                }
+                liveVoiceErrorCount = 0
+                viewModel.sendPrompt(overrideText = spoken, onVoiceReply = { reply ->
+                    if (liveVoiceActive) viewModel.speechManager.speak(reply, onDone = { if (liveVoiceActive) startLiveVoiceListening() })
+                })
             },
-            onError = { viewModel.showMessage(it) },
+            onError = { error ->
+                if (liveVoiceActive) { liveVoiceErrorCount += 1; if (liveVoiceErrorCount <= 5) startLiveVoiceListening() else { liveVoiceActive = false; viewModel.showMessage(error) } }
+                else viewModel.showMessage(error)
+            },
         )
+    }
+    liveVoiceStarter = { startLiveVoiceListening() }
+
+    fun triggerVoiceDictation(autoSendToChat: Boolean = false) {
+        if (autoSendToChat) { if (!liveVoiceActive) { liveVoiceActive = true; liveVoiceErrorCount = 0 }; startLiveVoiceListening(); return }
+        if (viewModel.speechManager.isListening.value) { viewModel.speechManager.stopListening(); return }
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            viewModel.speechManager.startListening(onResult = { spoken -> viewModel.setDraft(spoken) }, onError = { viewModel.showMessage(it) })
+        } else { audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) }
     }
 
     LaunchedEffect(launchAction) {
