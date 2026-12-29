@@ -289,3 +289,12 @@ if repo4:
         return s
     patch(repo4, fix3_repo)
 print('fix3 done')
+
+# --- fix4 Completed args + parens ---
+def fix4_extra(s):
+    s = s.replace('StreamEvent.Completed)', 'StreamEvent.Completed(""))')
+    s = s.replace('trySend(StreamEvent.Delta("\\n[" + err + "]")))', 'trySend(StreamEvent.Delta("\\n[" + err + "]"))')
+    s = s.replace('trySend(StreamEvent.Delta("\\nخطأ في التشغيل دون اتصال: " + e.message)))', 'trySend(StreamEvent.Delta("\\nخطأ في التشغيل دون اتصال: " + e.message))')
+    return s
+patch('app/src/main/java/com/example/extra/GobleExtra.kt', fix4_extra)
+print('fix4 done')
