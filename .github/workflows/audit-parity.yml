@@ -6,53 +6,40 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Deep extract
+      - name: Extract iOS and copies
         run: |
           python3 - <<'PY'
-          import os,re,collections,pathlib
+          import re,urllib.request,hashlib,difflib,collections,pathlib
           out=[];A=out.append
-          def rd(p): return pathlib.Path(p).read_text(errors='ignore')
-          files=[]
-          for r,_,fs in os.walk('app/src/main/java'):
-           for f in sorted(fs):
-            if f.endswith('.kt'): files.append(os.path.join(r,f))
-          for p in files:
-           t=rd(p); A(f'\n# FILE {p} chars={len(t)}')
-           A('FUN: '+', '.join(re.findall(r'(?:fun|class|object|enum class) ([A-Za-z0-9_]+)',t)))
+          def fetch(u):
+           with urllib.request.urlopen(u,timeout=30) as r: return r.read().decode(errors='ignore')
+          base='https://raw.githubusercontent.com/mido-mb/goble-downloads/main/ios/GOBLE/'
+          iosall=''
+          for f in ['ContentView.swift','Screens.swift','Tools.swift','Models.swift','Theme.swift','GobleChat.swift']:
+           t=fetch(base+f); iosall+=t+'\n'; A(f'\n# IOS {f} chars={len(t)} lines={t.count(chr(10))}')
+           A('STRUCT: '+', '.join(re.findall(r'(?:struct|class|enum|func) ([A-Za-z0-9_]+)',t)))
            seen=[]
            for m in re.findall(r'"([^"\n]{1,160})"',t):
             if re.search(r'[\u0600-\u06FF]',m) and m not in seen: seen.append(m)
            A(f'ARABIC {len(seen)}:')
            for s in seen: A('- '+s)
-           A('ICONS: '+', '.join(f'{k}:{v}' for k,v in collections.Counter(re.findall(r'Icons\.(?:Default|Filled|Outlined|Rounded|AutoMirrored\.Filled)\.([A-Za-z]+)',t)).most_common()))
-           A('COLORS: '+', '.join(f'{k}:{v}' for k,v in collections.Counter(re.findall(r'0xFF[0-9A-Fa-f]{6}|Color\.[A-Za-z]+',t)).most_common(40)))
-          for p in files:
-           if any(x in p for x in ['Theme.kt','Color.kt','Type.kt']):
-            A(f'\n# FULL {p}\n'+rd(p)[:12000])
-          web=rd('web/index.html')
-          A('\n# WEB structure')
-          A('IDS: '+', '.join(re.findall(r'id="([^"]+)"',web)))
-          A('FUN: '+', '.join(re.findall(r'function ([A-Za-z0-9_]+)',web)))
-          A('CSSVARS:')
-          for m in re.findall(r'--[A-Za-z0-9-]+\s*:[^;}]+',web): A(m.strip())
-          A('WEB ARABIC LINES:')
-          seen=set()
-          for line in web.splitlines():
-           if re.search(r'[\u0600-\u06FF]',line):
-            s=line.strip()[:260]
-            if s not in seen: seen.add(s); A(s)
-          A('\n# WEB fetch/api lines')
-          for line in web.splitlines():
-           if any(x in line for x in ['fetch(','workers.dev','/api','EventSource','XMLHttpRequest']): A(line.strip()[:300])
-          A('\n# ANDROID api lines')
-          for p in files:
-           for line in rd(p).splitlines():
-            if any(x in line for x in ['workers.dev','https://','/chat','/api']): A(p.split('/')[-1]+': '+line.strip()[:300])
-          pathlib.Path('PARITY_AUDIT.md').write_text('\n'.join(out))
-          print(len(out))
+           A('SYMBOLS: '+', '.join(f'{k}:{v}' for k,v in collections.Counter(re.findall(r'systemName:\s*"([^"]+)"',t)).most_common()))
+           A('COLORS: '+', '.join(f'{k}:{v}' for k,v in collections.Counter(re.findall(r'0x[0-9A-Fa-f]{6}|#[0-9A-Fa-f]{6}',t)).most_common(40)))
+          web=pathlib.Path('web/index.html').read_text(errors='ignore')
+          copies={'GOBLE-web':web,'downloads':fetch('https://raw.githubusercontent.com/mido-mb/goble-downloads/main/index.html'),'githubio':fetch('https://raw.githubusercontent.com/mido-mb/mido-mb.github.io/main/index.html'),'githubio-goble':fetch('https://raw.githubusercontent.com/mido-mb/mido-mb.github.io/main/goble/index.html')}
+          A('\n# COPIES')
+          for n,t in copies.items(): A(f"{n} chars={len(t)} sha={hashlib.sha256(t.encode()).hexdigest()[:12]} order={t.find('تحميل أندرويد')},{t.find('تحميل آيفون')},{t.find('استخدام أونلاين')}")
+          for n in ['downloads','githubio']:
+           d=[x for x in difflib.unified_diff(web.splitlines(),copies[n].splitlines(),lineterm='',n=0) if x[:1] in '+-' and x[:3] not in ('---','+++')]
+           A(f'\n## DIFF GOBLE-web vs {n} changedLines={len(d)}')
+           for x in d[:160]: A(x[:280])
+          spec='صباح الخير|اختر النموذج|معرض المخرجات|استوديو المساعدين|لوحة الذاكرة|دفتر الاقتباسات|أدوات متقدمة|لا توجد محادثات محفوظة بعد|CONFIGURED_IDLE|v1.3|أسود AMOLED|محادثة صوتية مباشرة|البحث المعمق|المترجم|ملف PDF|مشروع جاهز'.split('|')
+          A('\n# SPEC web/downloads/githubio/iosNative')
+          for s in spec: A(f"{int(s in web)}/{int(s in copies['downloads'])}/{int(s in copies['githubio'])}/{int(s in iosall)} {s}")
+          pathlib.Path('PARITY_AUDIT.md').write_text('\n'.join(out)); print(len(out))
           PY
       - name: Commit audit
         run: |
           git config user.name 'mido-mb'; git config user.email 'mido-mb@users.noreply.github.com'
-          git add PARITY_AUDIT.md; git diff --cached --quiet || git commit -m 'docs: deep parity audit [skip ci]'
+          git add PARITY_AUDIT.md; git diff --cached --quiet || git commit -m 'docs: iOS parity audit [skip ci]'
           git push
