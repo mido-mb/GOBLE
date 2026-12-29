@@ -309,3 +309,29 @@ print('fix5 done')
 
 
 
+
+# --- fix6 model entry + disabled + artifacts long-press ---
+def fix6_models(s):
+    if 'goble-offline' not in s:
+        s = re.sub(r'(GobleModelOption\(labelAr = "GOBLE 1\.5[^\n]*\n)', r'\1    GobleModelOption(labelAr = "GOBLE OFFLINE", descAr = "نموذج محلي بدون إنترنت — حمّله أولاً من الأدوات", id = "goble-offline"),\n', s, count=1)
+    return s
+patch('app/src/main/java/com/example/domain/model/GobleModels.kt', fix6_models)
+def fix6_sheets(s):
+    if 'OfflineModelManager' not in s:
+        s = s.replace('package com.example.ui.components', 'package com.example.ui.components\n\nimport com.example.extra.OfflineModelManager\nimport androidx.compose.ui.draw.alpha', 1)
+        s = s.replace(') {\n    val tokens = GobleDesignTokens.current\n    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)\n    ModalBottomSheet(\n        onDismissRequest = onDismiss,\n        sheetState = sheetState,\n        containerColor = tokens.bgElevated,\n        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),\n        dragHandle = { SheetDragHandle() },\n    ) {\n        Column(\n            modifier = Modifier\n                .fillMaxWidth()\n                .padding(horizontal = 20.dp)\n                .padding(bottom = 32.dp),\n        ) {\n            Text(\n                text = "اختر النموذج",', ') {\n    val tokens = GobleDesignTokens.current\n    val offlineCtx = androidx.compose.ui.platform.LocalContext.current\n    val offlineReady = OfflineModelManager.isReady(offlineCtx)\n    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)\n    ModalBottomSheet(\n        onDismissRequest = onDismiss,\n        sheetState = sheetState,\n        containerColor = tokens.bgElevated,\n        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),\n        dragHandle = { SheetDragHandle() },\n    ) {\n        Column(\n            modifier = Modifier\n                .fillMaxWidth()\n                .padding(horizontal = 20.dp)\n                .padding(bottom = 32.dp),\n        ) {\n            Text(\n                text = "اختر النموذج",', 1)
+        s = re.sub(r'\.clickable \{\s*onSelectModel\(option\.id\)\s*onDismiss\(\)\s*\},', '.alpha(if (option.id == "goble-offline" && !offlineReady) 0.45f else 1f)\n                            .clickable(enabled = !(option.id == "goble-offline" && !offlineReady)) {\n                                onSelectModel(option.id)\n                                onDismiss()\n                            },', s, count=1)
+        s = s.replace('text = option.descAr,', 'text = if (option.id == "goble-offline" && !offlineReady) "حمّل النموذج من الأدوات أولاً" else option.descAr,', 1)
+    return s
+patch('app/src/main/java/com/example/ui/components/GobleSheetsAndStates.kt', fix6_sheets)
+def fix6_art(s):
+    if 'convertMenuArtifact' not in s:
+        s = s.replace('package com.example.ui.screens', 'package com.example.ui.screens\n\nimport androidx.compose.material3.AlertDialog\nimport androidx.compose.material3.TextButton\nimport androidx.compose.foundation.ExperimentalFoundationApi', 1)
+        s = s.replace('@OptIn(ExperimentalSharedTransitionApi::class)\n@Composable\nfun GobleArtifactsScreen', '@OptIn(ExperimentalSharedTransitionApi::class, ExperimentalFoundationApi::class)\n@Composable\nfun GobleArtifactsScreen', 1)
+        anchor = '    var selectedGroupId by remember { mutableStateOf<String?>(null) }'
+        dialog = anchor + '\n    var convertMenuArtifact by remember { mutableStateOf<ArtifactEntity?>(null) }\n    var convertArtifact by remember { mutableStateOf<ArtifactEntity?>(null) }\n    convertMenuArtifact?.let { art ->\n        AlertDialog(onDismissRequest = { convertMenuArtifact = null }, title = { Text(art.title) }, text = { Text("اختر إجراءً لهذا الملف") }, confirmButton = { TextButton(onClick = { convertMenuArtifact = null; convertArtifact = art }) { Text("تحويل إلى APK") } }, dismissButton = { TextButton(onClick = { convertMenuArtifact = null }) { Text("إلغاء") } })\n    }\n    convertArtifact?.let { art ->\n        com.example.extra.ConvertToApkDialog(title = art.title, html = art.content, onDismiss = { convertArtifact = null })\n    }'
+        s = s.replace(anchor, dialog, 1)
+        s = s.replace('.clickable { selectedGroupId = gid },', '.combinedClickable(onClick = { selectedGroupId = gid }, onLongClick = { if (latest.kind == ArtifactKind.HTML.id) convertMenuArtifact = latest }),', 1)
+    return s
+patch('app/src/main/java/com/example/ui/screens/GobleArtifactsScreen.kt', fix6_art)
+print('fix6 done')
