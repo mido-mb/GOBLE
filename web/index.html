@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>GOBLE — مساعدك الذكي</title>
+<meta name="description" content="GOBLE — مساعد ذكاء اصطناعي بالعربية. حمّل التطبيق أو استخدمه أونلاين.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%236d5cff'/%3E%3Cstop offset='1' stop-color='%2300c2a8'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='100' height='100' rx='24' fill='url(%23g)'/%3E%3Ctext x='50' y='68' font-size='56' font-family='Arial' font-weight='bold' fill='white' text-anchor='middle'%3EG%3C/text%3E%3C/svg%3E">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--bg:#0b0e1a;--card:#151a2e;--card2:#1c2240;--txt:#f2f4ff;--mut:#9aa3c7;--acc:#6d5cff;--acc2:#00c2a8;--grad:linear-gradient(135deg,#6d5cff,#00c2a8)}
+body{font-family:'Segoe UI',Tahoma,Arial,sans-serif;background:radial-gradient(900px 500px at 80% -10%,#2a2160 0,transparent 60%),radial-gradient(700px 500px at 10% 110%,#063f38 0,transparent 55%),var(--bg);color:var(--txt);min-height:100dvh}
+button{font-family:inherit;cursor:pointer;border:0}
+a{color:inherit;text-decoration:none}
+/* Landing */
+#landing{min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:28px 20px;text-align:center;gap:14px}
+.orb{width:118px;height:118px;border-radius:34px;background:var(--grad);display:grid;place-items:center;font-size:64px;font-weight:800;color:#fff;box-shadow:0 18px 50px rgba(109,92,255,.45);animation:float 4s ease-in-out infinite}
+@keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-10px)}}
+h1.logo{font-size:52px;letter-spacing:6px;font-weight:800}
+.tag{color:var(--mut);font-size:18px;max-width:520px;line-height:1.8}
+.choices{display:flex;flex-direction:column;gap:14px;width:min(420px,100%);margin-top:16px}
+.btn{display:flex;align-items:center;justify-content:center;gap:10px;padding:17px 22px;border-radius:18px;font-size:19px;font-weight:700;transition:.2s}
+.btn:hover{transform:translateY(-2px)}
+.btn-dl{background:var(--grad);color:#fff;box-shadow:0 12px 32px rgba(0,194,168,.35)}
+.btn-on{background:var(--card2);color:var(--txt);border:1px solid #2c3464}
+.ver{color:var(--mut);font-size:14px}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#f5b301;margin-inline-end:6px;vertical-align:middle}
+.dot.ok{background:#22c55e}.dot.bad{background:#ef4444}
+.maker{color:var(--mut);font-size:14px;margin-top:8px}.maker b{color:var(--txt)}
+/* App */
+#app{display:none;max-width:860px;margin:0 auto;min-height:100dvh;flex-direction:column}
+header{display:flex;align-items:center;gap:12px;padding:16px 18px;position:sticky;top:0;background:rgba(11,14,26,.85);backdrop-filter:blur(10px);z-index:5}
+.mini-orb{width:42px;height:42px;border-radius:13px;background:var(--grad);display:grid;place-items:center;font-weight:800;font-size:22px;color:#fff}
+header .name{font-size:21px;font-weight:800;letter-spacing:3px}
+header .sub{color:var(--mut);font-size:13px}
+header .sp{flex:1}
+.icon-btn{background:var(--card2);color:var(--txt);border-radius:12px;padding:9px 13px;font-size:14px;font-weight:600}
+main{flex:1;padding:8px 18px 110px}
+.view{display:none}.view.on{display:block}
+.hero{background:var(--card);border:1px solid #232a4d;border-radius:24px;padding:26px 22px;margin:10px 0 16px}
+.hero h2{font-size:27px;margin-bottom:8px}.hero p{color:var(--mut);line-height:1.9}
+.chips{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0}
+.chip{background:var(--card2);border:1px solid #2c3464;color:var(--txt);padding:11px 16px;border-radius:999px;font-size:15px}
+.chip:hover{border-color:var(--acc)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px;margin-top:12px}
+.tool{background:var(--card);border:1px solid #232a4d;border-radius:20px;padding:20px;text-align:start;color:var(--txt);width:100%}
+.tool:hover{border-color:var(--acc)}
+.tool .ic{font-size:30px}.tool h3{margin:10px 0 6px;font-size:18px}.tool p{color:var(--mut);line-height:1.7;font-size:14px}
+.row{background:var(--card);border:1px solid #232a4d;border-radius:18px;padding:17px 19px;margin:12px 0;display:flex;align-items:center;gap:12px}
+.row .grow{flex:1}.row small{color:var(--mut);display:block;margin-top:3px;line-height:1.6;word-break:break-all}
+/* Chat */
+#msgs{display:flex;flex-direction:column;gap:14px;padding:12px 0}
+.msg{max-width:86%;padding:14px 17px;border-radius:20px;line-height:1.9;font-size:16px;white-space:pre-wrap;word-break:break-word}
+.msg.user{align-self:flex-start;background:var(--grad);color:#fff;border-bottom-right-radius:6px}
+.msg.bot{align-self:flex-end;background:var(--card);border:1px solid #232a4d;border-bottom-left-radius:6px}
+.msg pre{background:#0a0d1c;border:1px solid #232a4d;border-radius:12px;padding:12px;overflow:auto;direction:ltr;text-align:left;font-size:13.5px;margin:8px 0;white-space:pre}
+.msg code{background:#0a0d1c;padding:2px 6px;border-radius:6px;font-size:14px}
+.preview-btn{background:var(--card2);color:var(--txt);border:1px solid #2c3464;border-radius:10px;padding:7px 13px;margin-top:6px;font-weight:600}
+.composer{position:fixed;bottom:74px;inset-inline:0;display:none;justify-content:center;padding:0 14px;z-index:6}
+.composer.on{display:flex}
+.composer .box{width:min(860px,100%);background:var(--card);border:1px solid #2c3464;border-radius:22px;padding:10px;display:flex;gap:9px;align-items:flex-end;box-shadow:0 14px 40px rgba(0,0,0,.45)}
+#inp{flex:1;background:transparent;border:0;outline:0;color:var(--txt);font-family:inherit;font-size:16px;resize:none;max-height:130px;padding:9px 6px;line-height:1.6}
+#send{background:var(--grad);color:#fff;width:46px;height:46px;border-radius:15px;font-size:20px;flex:none}
+#send:disabled{opacity:.5}
+.toggle{display:flex;align-items:center;gap:7px;color:var(--mut);font-size:13px;padding:0 4px 12px;white-space:nowrap}
+nav{position:fixed;bottom:0;inset-inline:0;background:rgba(16,20,38,.94);backdrop-filter:blur(10px);border-top:1px solid #232a4d;display:flex;justify-content:center;z-index:7}
+nav .inner{width:min(860px,100%);display:flex}
+nav button{flex:1;background:none;color:var(--mut);padding:10px 0 12px;font-size:13px;display:flex;flex-direction:column;align-items:center;gap:3px}
+nav button .ic{font-size:21px}
+nav button.on{color:#fff}
+#modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:20;padding:22px}
+#modal .sheet{background:#fff;border-radius:18px;height:100%;display:flex;flex-direction:column;overflow:hidden}
+#modal .bar{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;background:var(--card);color:var(--txt)}
+#modal iframe{flex:1;border:0;width:100%}
+@media(max-width:560px){h1.logo{font-size:42px}.msg{max-width:94%}}
+</style>
+</head>
+<body>
+
+<!-- ===== Landing: choose download or online ===== -->
+<section id="landing">
+  <div class="orb">G</div>
+  <h1 class="logo">GOBLE</h1>
+  <p class="tag">مساعدك الذكي بالعربية — محادثة، أدوات، وصفحات تفاعلية. حمّل التطبيق على هاتفك أو استخدمه مباشرة من المتصفح.</p>
+  <div class="choices">
+    <a id="dlBtn" class="btn btn-dl" href="https://github.com/mido-mb/goble-downloads/releases/latest/download/GOBLE.apk">⬇️ تحميل التطبيق</a>
+    <button class="btn btn-on" onclick="enterApp()">🌐 استخدام أونلاين</button>
+  </div>
+  <p class="ver"><span id="srvDot" class="dot"></span><span id="srvTxt">جارٍ فحص السيرفر…</span> · <span id="verTxt">أحدث إصدار</span></p>
+  <p class="maker">صنع بواسطة <b>Mido</b></p>
+</section>
+
+<!-- ===== Online app (same interface style) ===== -->
+<div id="app">
+  <header>
+    <div class="mini-orb">G</div>
+    <div><div class="name">GOBLE</div><div class="sub" id="headSub">مساعدك الذكي</div></div>
+    <div class="sp"></div>
+    <a class="icon-btn" id="dlBtn2" href="https://github.com/mido-mb/goble-downloads/releases/latest/download/GOBLE.apk">⬇️ التطبيق</a>
+  </header>
+  <main>
+    <section class="view on" id="view-home">
+      <div class="hero"><h2>مرحباً 👋 أنا GOBLE</h2><p>اسألني أي شيء، أو اختر اقتراحاً للبدء. أعمل على نفس سيرفر التطبيق تماماً.</p>
+        <div class="chips">
+          <button class="chip" onclick="ask('عرّف بنفسك باختصار')">من أنت؟</button>
+          <button class="chip" onclick="ask('من صنعك؟')">من صنعك؟</button>
+          <button class="chip" onclick="ask('اكتب لي قصيدة قصيرة عن الجزائر')">✍️ قصيدة</button>
+          <button class="chip" onclick="ask('اشرح لي الذكاء الاصطناعي ببساطة')">🧠 شرح مبسّط</button>
+          <button class="chip" onclick="ask('اصنع لي صفحة HTML تفاعلية: آلة حاسبة جميلة')">🎨 صفحة تفاعلية</button>
+        </div>
+      </div>
+      <div class="row"><div class="grow"><b>📱 تطبيق GOBLE للأندرويد</b><small id="dlInfo">أحدث إصدار متاح للتحميل المباشر</small></div><a class="icon-btn" id="dlBtn3" href="https://github.com/mido-mb/goble-downloads/releases/latest/download/GOBLE.apk">تحميل</a></div>
+    </section>
+
+    <section class="view" id="view-chat"><div id="msgs"></div></section>
+
+    <section class="view" id="view-tools">
+      <div class="grid">
+        <button class="tool" onclick="ask('ساعدني في كتابة نص احترافي عن: ')"><div class="ic">✍️</div><h3>الكتابة</h3><p>رسائل، مقالات، منشورات ونصوص بأسلوبك.</p></button>
+        <button class="tool" onclick="ask('ترجم النص التالي إلى الإنجليزية: ')"><div class="ic">🌍</div><h3>الترجمة</h3><p>ترجمة دقيقة بين العربية ولغات العالم.</p></button>
+        <button class="tool" onclick="ask('لخّص لي النص التالي في نقاط: ')"><div class="ic">📝</div><h3>التلخيص</h3><p>حوّل النصوص الطويلة إلى نقاط واضحة.</p></button>
+        <button class="tool" onclick="ask('ساعدني في البرمجة: اكتب كوداً يقوم بـ ')"><div class="ic">💻</div><h3>البرمجة</h3><p>كتابة وشرح وتصحيح الأكواد.</p></button>
+        <button class="tool" onclick="ask('اصنع لي صفحة HTML تفاعلية عن: ')"><div class="ic">🎨</div><h3>صفحات تفاعلية</h3><p>ألعاب وأدوات وصفحات HTML تعاينها فوراً.</p></button>
+        <button class="tool" onclick="ask('أعطني أفكاراً إبداعية حول: ')"><div class="ic">💡</div><h3>الأفكار</h3><p>عصف ذهني لمشاريعك ومحتواك.</p></button>
+      </div>
+    </section>
+
+    <section class="view" id="view-settings">
+      <div class="row"><div class="grow"><b>الصانع</b><small>GOBLE من صنع Mido</small></div>👨‍💻</div>
+      <div class="row"><div class="grow"><b>السيرفر</b><small id="srvInfo">https://goble.mido11mb.workers.dev</small></div><span id="srvState">…</span></div>
+      <div class="row"><div class="grow"><b>إصدار التطبيق</b><small id="verInfo">جارٍ التحقق…</small></div><a class="icon-btn" id="dlBtn4" href="https://github.com/mido-mb/goble-downloads/releases/latest/download/GOBLE.apk">تحميل APK</a></div>
+      <div class="row"><div class="grow"><b>المحادثة</b><small>مسح سجل المحادثة الحالية من هذا المتصفح</small></div><button class="icon-btn" onclick="clearChat()">مسح</button></div>
+    </section>
+  </main>
+
+  <div class="composer" id="composer"><div class="box">
+    <label class="toggle"><input type="checkbox" id="webSearch"> بحث ويب</label>
+    <textarea id="inp" rows="1" placeholder="اكتب رسالتك إلى GOBLE…"></textarea>
+    <button id="send" onclick="send()" title="إرسال">➤</button>
+  </div></div>
+
+  <nav><div class="inner">
+    <button data-v="home" class="on" onclick="show('home',this)"><span class="ic">🏠</span>الرئيسية</button>
+    <button data-v="chat" onclick="show('chat',this)"><span class="ic">💬</span>الدردشة</button>
+    <button data-v="tools" onclick="show('tools',this)"><span class="ic">🧰</span>الأدوات</button>
+    <button data-v="settings" onclick="show('settings',this)"><span class="ic">⚙️</span>الإعدادات</button>
+  </div></nav>
+</div>
+
+<div id="modal"><div class="sheet"><div class="bar"><b>معاينة الصفحة</b><button class="icon-btn" onclick="document.getElementById('modal').style.display='none'">إغلاق ✕</button></div><iframe id="frame" sandbox="allow-scripts"></iframe></div></div>
+
+<script>
+var SERVER='https://goble.mido11mb.workers.dev';
+var FALLBACK_DL='https://github.com/mido-mb/goble-downloads/releases/latest/download/GOBLE.apk';
+var SYSTEM='أنت GOBLE، مساعد ذكاء اصطناعي ودود يتحدث العربية أساساً ويرد بلغة المستخدم. صانعك ومطوّرك هو Mido؛ إذا سُئلت من صنعك أو من طوّرك فأجب بوضوح: Mido. كن مفيداً ومختصراً عند الحاجة، واستخدم تنسيقاً واضحاً.';
+var history=[]; var busy=false;
+
+function setDl(url){['dlBtn','dlBtn2','dlBtn3','dlBtn4'].forEach(function(id){document.getElementById(id).href=url;});}
+fetch(SERVER+'/health').then(function(r){return r.json();}).then(function(j){
+  var ok=j&&j.ok; document.getElementById('srvDot').className='dot '+(ok?'ok':'bad');
+  document.getElementById('srvTxt').textContent=ok?'السيرفر متصل':'السيرفر غير متاح';
+  document.getElementById('srvState').textContent=ok?'🟢 متصل':'🔴 غير متاح';
+  document.getElementById('headSub').textContent=ok?'متصل بالسيرفر ✓':'غير متصل';
+}).catch(function(){document.getElementById('srvDot').className='dot bad';document.getElementById('srvTxt').textContent='تعذّر الاتصال بالسيرفر';});
+fetch(SERVER+'/version').then(function(r){return r.json();}).then(function(j){
+  if(j&&j.updateUrl)setDl(j.updateUrl);
+  if(j&&j.latestVersionName){document.getElementById('verTxt').textContent='أحدث إصدار: '+j.latestVersionName;
+    document.getElementById('verInfo').textContent='الإصدار '+j.latestVersionName;
+    document.getElementById('dlInfo').textContent='الإصدار '+j.latestVersionName+' — تحميل مباشر APK';}
+}).catch(function(){setDl(FALLBACK_DL);});
+
+function enterApp(){document.getElementById('landing').style.display='none';var a=document.getElementById('app');a.style.display='flex';show('home');}
+function show(v,btn){document.querySelectorAll('.view').forEach(function(s){s.classList.remove('on');});
+  document.getElementById('view-'+v).classList.add('on');
+  document.querySelectorAll('nav button').forEach(function(b){b.classList.toggle('on',b.dataset.v===v);});
+  document.getElementById('composer').classList.toggle('on',v==='chat'||v==='home');
+  if(v==='chat')scrollDown();}
+function ask(t){show('chat');document.getElementById('inp').value=t;if(/[:：]\s*$/.test(t)){document.getElementById('inp').focus();}else send();}
+function clearChat(){history=[];document.getElementById('msgs').innerHTML='';show('chat');}
+function scrollDown(){window.scrollTo(0,document.body.scrollHeight);}
+function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+function render(el,text){
+  var html='',parts=text.split(/```(\w*)\n?/);
+  for(var i=0;i<parts.length;i++){
+    if(i%3===0){html+=esc(parts[i]).replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>').replace(/`([^`]+)`/g,'<code>$1</code>');}
+    else if(i%3===2){var code=parts[i],lang=parts[i-1]||'';html+='<pre>'+esc(code)+'</pre>';
+      if(/html/i.test(lang)||/^\s*</.test(code))html+='<button class="preview-btn" data-code="'+encodeURIComponent(code)+'" onclick="preview(this)">▶ معاينة الصفحة</button>';}
+  }
+  el.innerHTML=html;
+}
+function preview(btn){document.getElementById('frame').srcdoc=decodeURIComponent(btn.dataset.code);document.getElementById('modal').style.display='block';}
+function addMsg(role,text){var d=document.createElement('div');d.className='msg '+role;render(d,text);document.getElementById('msgs').appendChild(d);scrollDown();return d;}
+
+document.getElementById('inp').addEventListener('keydown',function(e){if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send();}});
+document.getElementById('inp').addEventListener('input',function(){this.style.height='auto';this.style.height=Math.min(this.scrollHeight,130)+'px';});
+
+function send(){
+  if(busy)return;
+  var inp=document.getElementById('inp'),text=inp.value.trim();if(!text)return;
+  show('chat');inp.value='';inp.style.height='auto';
+  addMsg('user',text);
+  if(/من\s*(صنعك|صانعك|طوّرك|طورك|أنشأك|انشأك|برمجك)|who\s*(made|created|developed)\s*you/i.test(text)){
+    var ans='صنعني وطوّرني Mido 👨‍💻';addMsg('bot',ans);
+    history.push({role:'user',parts:[{text:text}]});history.push({role:'model',parts:[{text:ans}]});return;
+  }
+  history.push({role:'user',parts:[{text:text}]});
+  busy=true;document.getElementById('send').disabled=true;
+  var bot=addMsg('bot','…');var full='';
+  fetch(SERVER+'/v1/chat/stream',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({contents:history,systemInstruction:SYSTEM,webSearch:document.getElementById('webSearch').checked})})
+  .then(function(res){
+    if(!res.ok||!res.body)return res.text().then(function(t){throw new Error(t||('HTTP '+res.status));});
+    var reader=res.body.getReader(),dec=new TextDecoder(),buf='';
+    function pump(){return reader.read().then(function(r){
+      if(r.done)return;
+      buf+=dec.decode(r.value,{stream:true});
+      var lines=buf.split('\n');buf=lines.pop();
+      lines.forEach(function(line){line=line.trim();if(line.indexOf('data:')!==0)return;
+        var data=line.slice(5).trim();if(!data||data==='[DONE]')return;
+        try{var j=JSON.parse(data);var c=j.candidates&&j.candidates[0];
+          var ps=c&&c.content&&c.content.parts||[];
+          ps.forEach(function(p){if(p.text)full+=p.text;});
+          if(full){render(bot,full);scrollDown();}}catch(e){}
+      });
+      return pump();});}
+    return pump();
+  }).then(function(){
+    if(!full)full='لم يصلني رد من السيرفر، حاول مرة أخرى.';
+    render(bot,full);history.push({role:'model',parts:[{text:full}]});scrollDown();
+  }).catch(function(e){
+    render(bot,'⚠️ تعذّر الاتصال بسيرفر GOBLE. تحقق من الإنترنت وحاول مجدداً.');
+  }).then(function(){busy=false;document.getElementById('send').disabled=false;});
+}
+if(location.hash==='#online')enterApp();
+</script>
+</body>
+</html>
