@@ -1,0 +1,38 @@
+name: GOBLE
+options:
+  bundleIdPrefix: com.mido
+  deploymentTarget:
+    iOS: "15.0"
+  createIntermediateGroups: true
+targets:
+  GOBLE:
+    type: application
+    platform: iOS
+    sources:
+      - GOBLE
+    info:
+      path: GOBLE/Info.plist
+      properties:
+        CFBundleDisplayName: GOBLE
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        UILaunchScreen:
+          UIColorName: ""
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UIRequiresFullScreen: false
+        NSMicrophoneUsageDescription: "يستخدم GOBLE الميكروفون للمحادثة الصوتية المباشرة"
+        NSCameraUsageDescription: "يستخدم GOBLE الكاميرا لالتقاط صورة وإرفاقها في المحادثة"
+        NSPhotoLibraryUsageDescription: "يختار GOBLE صوراً وفيديوهات للخلفيات والمرفقات"
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.mido.goble
+        MARKETING_VERSION: "1.3"
+        CURRENT_PROJECT_VERSION: "1"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        SWIFT_VERSION: "5.0"
+        CODE_SIGNING_ALLOWED: "NO"
+        CODE_SIGNING_REQUIRED: "NO"
