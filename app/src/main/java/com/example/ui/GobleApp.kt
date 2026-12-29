@@ -984,12 +984,4 @@ fun GobleApp(
     }
 
     activeUpdateSheet?.let { info -> GobleInAppUpdateScreen(info = info, onDismiss = viewModel::dismissUpdateSheet) }
-                        context.startActivity(intent)
-                    }.onFailure {
-                        viewModel.showMessage("تعذر فتح رابط التحديث")
-                    }
-                } else {
-                    viewModel.showMessage("رابط التحديث غير آمن أو غير صالح")
-                }
-            },
 }
