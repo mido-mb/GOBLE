@@ -109,8 +109,8 @@ object LlamaBridge {
 
 fun offlineStream(history: List<ChatTurn>): Flow<StreamEvent> = callbackFlow {
     val file = OfflineModelManager.modelFile
-    if (file == null || !file.exists()) { trySend(StreamEvent.Text("نموذج GOBLE OFFLINE غير منزّل بعد. نزّله من قسم الميزات/الأدوات أولًا.")); close(); return@callbackFlow }
-    if (!LlamaBridge.loaded) { trySend(StreamEvent.Text("محرك التشغيل دون اتصال غير متاح على هذا الجهاز (يلزم معالج 64-bit).")); close(); return@callbackFlow }
+    if (file == null || !file.exists()) { trySend(StreamEvent.Delta("نموذج GOBLE OFFLINE غير منزّل بعد. نزّله من قسم الميزات/الأدوات أولًا.")); close(); return@callbackFlow }
+    if (!LlamaBridge.loaded) { trySend(StreamEvent.Delta("محرك التشغيل دون اتصال غير متاح على هذا الجهاز (يلزم معالج 64-bit).")); close(); return@callbackFlow }
     val sb = StringBuilder()
     sb.append("<|im_start|>system\nأنت GOBLE OFFLINE، مساعد ذكاء اصطناعي يعمل على الجهاز دون إنترنت. صانعه Mido. أجب بلغة المستخدم، وبالعربية عند الكتابة بالعربية. كن مختصرًا ومفيدًا. حدودك: نموذج صغير (Qwen2.5 1.5B)، لا إنترنت ولا صور ولا بحث. للمهام الكبيرة اقترح نماذج GOBLE السحابية.<|im_end|>\n")
     history.takeLast(8).forEach { m ->
@@ -120,10 +120,10 @@ fun offlineStream(history: List<ChatTurn>): Flow<StreamEvent> = callbackFlow {
     sb.append("<|im_start|>assistant\n")
     val job = launch(Dispatchers.IO) {
         try {
-            val err = LlamaBridge.nativeGenerate(file.absolutePath, sb.toString(), TokenCallback { t -> trySend(StreamEvent.Text(t)) })
-            if (err.isNotEmpty()) trySend(StreamEvent.Text("\n[" + err + "]"))
-        } catch (e: Exception) { trySend(StreamEvent.Text("\nخطأ في التشغيل دون اتصال: " + e.message)) }
-        close()
+            val err = LlamaBridge.nativeGenerate(file.absolutePath, sb.toString(), TokenCallback { t -> trySend(StreamEvent.Delta(t)) })
+            if (err.isNotEmpty()) trySend(StreamEvent.Delta("\n[" + err + "]")))
+        } catch (e: Exception) { trySend(StreamEvent.Delta("\nخطأ في التشغيل دون اتصال: " + e.message))) }
+        trySend(StreamEvent.Completed); close()
     }
     awaitClose { try { LlamaBridge.nativeStop() } catch (e: Throwable) {}; job.cancel() }
 }
