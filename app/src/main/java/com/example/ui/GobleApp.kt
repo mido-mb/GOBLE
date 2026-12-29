@@ -773,11 +773,11 @@ fun GobleApp(
                                     isRunningResearch = isRunningResearch,
                                     isListeningVoice = isListening,
                                     isSpeakingVoice = isSpeaking,
-                                    isThinkingVoice = generationState is GenerationState.Connecting,
+                                    isThinkingVoice = liveVoiceActive && (generationState is GenerationState.Connecting || generationState is GenerationState.Streaming),
                                     voiceAmplitude = rmsDb,
                                     partialTranscript = partialTranscript,
                                     onStartLiveVoice = { triggerVoiceDictation(autoSendToChat = true) },
-                                    onStopLiveVoice = {
+                                    onStopLiveVoice = { liveVoiceActive = false;
                                         viewModel.speechManager.stopListening()
                                         viewModel.speechManager.stopSpeaking()
                                     },
@@ -983,16 +983,7 @@ fun GobleApp(
         )
     }
 
-    activeUpdateSheet?.let { info ->
-        UpdateAvailableBottomSheet(
-            updateInfo = info,
-            onInstallUpdate = {
-                val safeUrl = info.updateUrl.trim()
-                if (safeUrl.startsWith("https://")) {
-                    runCatching {
-                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(safeUrl)).apply {
-                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        }
+    activeUpdateSheet?.let { info -> GobleInAppUpdateScreen(info = info, onDismiss = viewModel::dismissUpdateSheet) }
                         context.startActivity(intent)
                     }.onFailure {
                         viewModel.showMessage("تعذر فتح رابط التحديث")
