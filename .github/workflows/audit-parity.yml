@@ -7,107 +7,66 @@ jobs:
     env: {TOKEN: '${{ secrets.DOWNLOADS_PAT }}'}
     steps:
       - uses: actions/checkout@v4
-      - name: Clone copies
-        run: |
-          git clone --depth 1 https://x-access-token:$TOKEN@github.com/mido-mb/goble-downloads.git dl
-          git clone --depth 1 https://x-access-token:$TOKEN@github.com/mido-mb/mido-mb.github.io.git io
-      - name: Patch web and iOS to Android parity
+      - run: git clone --depth 1 https://x-access-token:$TOKEN@github.com/mido-mb/goble-downloads.git dl
+      - name: Parity v2
         run: |
           python3 - <<'PY'
-          import os,re,hashlib,pathlib,shutil
-          log=[];L=log.append
-          labels=[('عاجي فاتح','فاتح'),('رمادي دافئ','داكن'),('مركز الأدوات','أدوات متقدمة'),('بحث معمق','البحث المعمق'),('تذكيرات محلية','التذكيرات المحلية'),('المترجم الفوري','المترجم'),('الإصدار 1.3','v1.3 (4) • أنت تستخدم أحدث إصدار'),('لا توجد محادثات بعد','لا توجد محادثات محفوظة بعد'),('لا يوجد مساعدون بعد','لا يوجد مساعدون مخصصون')]
+          import re,pathlib,hashlib,os
           parity=r'''
           <style id="goble-parity-css">
-          :root{--accent:#F17128}
-          html[data-theme="amoled"] body,html[data-theme="amoled"]{background:#000!important}
-          html[data-theme="amoled"] #ambient,html[data-theme="amoled"] .ambient{display:none!important}
+          html:not([data-theme="light"]) body{background:#000!important}
+          html:not([data-theme="light"]) #ambient,html:not([data-theme="light"]) .ambient{display:none!important}
           #splash{background:#000!important}
-          .parity-newchat{background:#F17128!important;color:#fff!important;border-radius:14px!important;width:100%!important;font-weight:700!important;padding:13px!important}
-          .parity-profile{display:flex;align-items:center;gap:10px;width:100%;padding:14px 16px;margin-top:auto;border-top:1px solid rgba(255,255,255,.12);background:transparent;color:inherit;cursor:pointer;text-align:right}
+          .parity-newchat{background:#F17128!important;color:#fff!important;border-radius:14px!important;width:calc(100% - 24px)!important;margin:12px!important;font-weight:700!important;padding:13px!important}
+          .parity-profile{position:sticky;bottom:0;display:flex;align-items:center;gap:10px;width:100%;padding:14px 16px;border-top:1px solid rgba(255,255,255,.12);background:#000;color:#fff;cursor:pointer;text-align:right;z-index:5}
           .parity-avatar{width:38px;height:38px;border-radius:50%;background:#F17128;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800}
           .parity-model-title{font-size:18px;font-weight:800;padding:14px 18px 6px;text-align:right}
-          #modelMenu{border-radius:24px 24px 0 0!important}
           .ms{font-family:'Material Symbols Rounded','Material Icons';font-style:normal;line-height:1;vertical-align:middle}
           </style>
           <script id="goble-parity-js">
           (function(){
           var link=document.createElement('link');link.rel='stylesheet';link.href='https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,0,0';document.head.appendChild(link);
-          try{if(!localStorage.getItem('gobleParity2')){['goble-theme','theme','gobleTheme','goble_theme'].forEach(function(k){localStorage.setItem(k,'amoled')});document.documentElement.dataset.theme='amoled';localStorage.setItem('gobleParity2','1')}}catch(e){}
-          var hideStarts=['محادثة مؤقتة','مساحة العمل','تحميل التطبيق','تثبيت التطبيق','الكاميرا','بحث الويب','إنشاء صور','كتابة إبداعية','مساعد برمجة','أسلوب الرد'];
-          var hideExact=['صفحة','Markdown'];
+          var hide=['محادثة مؤقتة','مساحة العمل','تحميل التطبيق','تثبيت التطبيق','الكاميرا','بحث الويب','إنشاء صور','كتابة إبداعية','مساعد برمجة','أسلوب الرد','صنع بواسطة'];
           var heads={'المخرجات':'معرض المخرجات','المساعدون':'استوديو المساعدين','الذاكرة':'لوحة الذاكرة','المحفوظات':'دفتر الاقتباسات','الأدوات':'أدوات متقدمة','المشاريع':'0 ملف مشروع جاهز'};
-          var icons={'الرئيسية':'home','المخرجات':'folder_open','المشاريع':'work','المساعدون':'smart_toy','الذاكرة':'memory','المحفوظات':'bookmark','الأدوات':'build','الإعدادات':'settings','محادثة جديدة':'add_comment'};
           function txt(e){return (e.textContent||'').trim()}
+          function common(a,b){var s=new Set();while(a){s.add(a);a=a.parentElement}while(b){if(s.has(b))return b;b=b.parentElement}return null}
           function run(){
-           document.querySelectorAll('button,a,[role="button"]').forEach(function(b){
-            var t=txt(b);
-            hideStarts.forEach(function(h){if(t.indexOf(h)===0)b.style.display='none'});
-            if(hideExact.indexOf(t)>=0)b.style.display='none';
-            if(t==='الصور')b.textContent='صورة';
-            Object.keys(icons).forEach(function(k){if(t.indexOf(k)>=0&&/[\u{1F300}-\u{1FAFF}\u2600-\u27BF]/u.test(t)&&!b.dataset.parityIcon){b.dataset.parityIcon='1';b.innerHTML='<span class="ms">'+icons[k]+'</span> '+k}});
-           });
-           document.querySelectorAll('h1,h2,.page-title,.screen-title,.title').forEach(function(h){var t=txt(h);if(heads[t])h.textContent=heads[t]});
-           var modelBtn=[].slice.call(document.querySelectorAll('button')).filter(function(b){return /GOBLE (سريع|متعمق|خفيف)/.test(txt(b))})[0];
-           if(modelBtn){var head=modelBtn.parentElement;head.style.direction='rtl';head.style.display='flex';modelBtn.style.order='2';modelBtn.style.margin='0 auto';
-            [].slice.call(head.querySelectorAll('button')).forEach(function(b){var a=b.getAttribute('aria-label')||'';if(a.indexOf('القائمة')>=0){b.style.order='1';if(!b.dataset.pi){b.dataset.pi='1';b.innerHTML='<span class="ms">menu</span>'}}if(a.indexOf('المظهر')>=0){b.style.order='3';if(!b.dataset.pi){b.dataset.pi='1';b.innerHTML='<span class="ms">light_mode</span>'}}});}
+           if(document.documentElement.dataset.theme!=='light')document.documentElement.dataset.theme='amoled';
+           document.querySelectorAll('button,a,[role="button"],div,span,p').forEach(function(b){var t=txt(b);if(t.length<40)hide.forEach(function(h){if(t.indexOf(h)>=0&&(b.tagName==='BUTTON'||b.tagName==='A'||t===h))b.style.display='none'});if(t==='صفحة'||t==='Markdown')b.style.display='none';if(t==='الصور'&&b.tagName==='BUTTON')b.textContent='صورة'});
+           document.querySelectorAll('h1,h2,.page-title,.screen-title').forEach(function(h){if(heads[txt(h)])h.textContent=heads[txt(h)]});
+           var btns=[].slice.call(document.querySelectorAll('button'));
+           var model=btns.filter(function(b){return /GOBLE (سريع|متعمق|خفيف)/.test(txt(b))})[0];
+           var menu=btns.filter(function(b){return (b.getAttribute('aria-label')||'').indexOf('القائمة')>=0})[0];
+           var theme=btns.filter(function(b){var a=b.getAttribute('aria-label')||'';return a.indexOf('السمة')>=0||a.indexOf('المظهر')>=0})[0];
+           if(model&&menu&&theme){var head=common(common(model,menu),theme);if(head){head.style.display='flex';head.style.direction='rtl';head.style.alignItems='center';[menu,model,theme].forEach(function(b,i){b.style.order=String(i+1)});model.style.margin='0 auto';
+            if(!menu.dataset.pi){menu.dataset.pi='1';menu.innerHTML='<span class="ms">menu</span>'}
+            if(!theme.dataset.pi){theme.dataset.pi='1';theme.innerHTML='<span class="ms">light_mode</span>'}}}
            var mm=document.getElementById('modelMenu');if(mm&&!mm.querySelector('.parity-model-title')){var d=document.createElement('div');d.className='parity-model-title';d.textContent='اختر النموذج';mm.insertBefore(d,mm.firstChild)}
-           var newBtn=[].slice.call(document.querySelectorAll('button')).filter(function(b){return txt(b).indexOf('محادثة جديدة')>=0})[0];
-           if(newBtn){newBtn.classList.add('parity-newchat');var drawer=newBtn.closest('#drawer,.drawer,aside')||newBtn.parentElement.parentElement;
-            var search=drawer.querySelector('input');if(search&&newBtn.parentElement===search.parentElement)newBtn.parentElement.insertBefore(newBtn,search);
+           var nb=btns.filter(function(b){return txt(b).indexOf('محادثة جديدة')>=0})[0];
+           if(nb){nb.classList.add('parity-newchat');var drawer=nb.closest('#drawer,.drawer,aside')||nb.parentElement.parentElement;var search=drawer.querySelector('input');
+            if(search&&search.parentElement&&nb.parentElement!==search.parentElement)search.parentElement.parentElement.insertBefore(nb,search.parentElement);
             var setBtn=[].slice.call(drawer.querySelectorAll('button')).filter(function(b){return txt(b).indexOf('الإعدادات')>=0&&!b.classList.contains('parity-profile')})[0];
             if(setBtn)setBtn.style.display='none';
             if(!drawer.querySelector('.parity-profile')){var p=document.createElement('button');p.className='parity-profile';p.innerHTML='<span class="parity-avatar">m</span><span style="flex:1"><b>mido</b><br><small>الإعدادات</small></span><span class="ms">settings</span>';p.onclick=function(){if(setBtn){setBtn.style.display='';setBtn.click();setBtn.style.display='none'}};drawer.appendChild(p)}}
-           var nameIn=document.getElementById('nameInput');if(nameIn&&!nameIn.value)nameIn.value='mido';
+           var ni=document.getElementById('nameInput');if(ni&&!ni.value)ni.value='mido';
            document.querySelectorAll('h1,h2,div,p').forEach(function(e){var t=txt(e);if(/^(صباح الخير|مساء الخير)،?$/.test(t))e.textContent=t.replace('،','')+'، mido'});
-           document.querySelectorAll('button,a').forEach(function(b){var t=txt(b);if(t.indexOf('تحميل أندرويد')>=0)b.style.order='1';if(t.indexOf('تحميل آيفون')>=0)b.style.order='2';if(t.indexOf('استخدام أونلاين')>=0)b.style.order='3';if(b.parentElement&&(t.indexOf('تحميل')>=0||t.indexOf('استخدام أونلاين')>=0)){b.parentElement.style.display='flex';b.parentElement.style.flexDirection='column'}});
-           document.querySelectorAll('*').forEach(function(e){if(e.children.length===0){var t=txt(e);if(t==='حالة الخادم'&&e.parentElement){var s=e.parentElement.querySelector('span,small,b');if(s&&s!==e)s.textContent='CONFIGURED_IDLE'}}});
+           btns.forEach(function(b){var t=txt(b);if(t.indexOf('تحميل أندرويد')>=0)b.style.order='1';if(t.indexOf('تحميل آيفون')>=0)b.style.order='2';if(t.indexOf('استخدام أونلاين')>=0)b.style.order='3'});
           }
-          document.addEventListener('DOMContentLoaded',function(){run();new MutationObserver(function(){clearTimeout(window.__gp);window.__gp=setTimeout(run,120)}).observe(document.body,{childList:true,subtree:true})});
+          document.addEventListener('DOMContentLoaded',function(){run();setTimeout(run,400);new MutationObserver(function(){clearTimeout(window.__gp);window.__gp=setTimeout(run,150)}).observe(document.body,{childList:true,subtree:true})});
           })();
           </script>
           '''
           web=pathlib.Path('dl/index.html').read_text(errors='ignore')
-          L('canonical downloads/index chars='+str(len(web)))
-          L('gate hrefs: '+', '.join(re.findall(r'href="([^"]*(?:apk|ipa|releases|online)[^"]*)"',web)[:12]))
-          for a,b in labels:
-           L(f'web label {a} -> {b}: {web.count(a)}'); web=web.replace(a,b)
           web=re.sub(r'<style id="goble-parity-css">.*?</script>','',web,flags=re.S)
-          if '</body>' in web: web=web.replace('</body>',parity+'</body>',1)
-          else: web+=parity
-          for p in ['web/index.html','dl/index.html','io/index.html','io/goble/index.html']:
-           pathlib.Path(p).parent.mkdir(parents=True,exist_ok=True); pathlib.Path(p).write_text(web); L('wrote '+p+' sha='+hashlib.sha256(web.encode()).hexdigest()[:12])
-          # iOS native patch
-          iosfiles=[]
-          for r,_,fs in os.walk('dl/ios'):
-           for f in fs:
-            if f.endswith('.swift'): iosfiles.append(os.path.join(r,f))
-          L('ios swift files: '+', '.join(iosfiles))
-          iosall=''
-          for p in iosfiles:
-           t=pathlib.Path(p).read_text(errors='ignore'); orig=t
-           for a,b in labels: t=t.replace(a,b)
-           t=re.sub(r'(@AppStorage\("[^"]*[Tt]heme[^"]*"\)[^=]*=\s*")dark(")',r'\1amoled\2',t)
-           t=t.replace('= .dark','= .amoled') if 'amoled' in t else t
-           if t!=orig: pathlib.Path(p).write_text(t); L('patched '+p)
-           iosall+=t+'\n'
-           for line in t.splitlines():
-            if any(x in line.lower() for x in ['amoled','theme','dark']) and len(line)<220: L('IOS-THEME '+p.split('/')[-1]+': '+line.strip())
-          seen=[]
-          for m in re.findall(r'"([^"\n]{1,140})"',iosall):
-           if re.search(r'[\u0600-\u06FF]',m) and m not in seen: seen.append(m)
-          L('IOS ARABIC '+str(len(seen))+':')
-          for s in seen: L('- '+s)
-          spec='صباح الخير|بماذا يمكنني مساعدتك الآن؟|اشرح مفهوماً|اكتب كوداً|قارن بخطة|لخّص نصاً|اسأل GOBLE|اختر النموذج|GOBLE سريع|GOBLE متعمق|GOBLE خفيف|ملف PDF|محادثة جديدة|الرئيسية|المخرجات|المشاريع|المساعدون|الذاكرة|المحفوظات|الأدوات|لا توجد محادثات محفوظة بعد|معرض المخرجات|مشروع جاهز|لا توجد مشاريع بعد|استوديو المساعدين|لا يوجد مساعدون مخصصون|لوحة الذاكرة|دفتر الاقتباسات|أدوات متقدمة|محادثة صوتية مباشرة|وضع الدراسة|البحث المعمق|التذكيرات المحلية|تحليل CSV|المترجم|تلقائي|فاتح|داكن|أسود AMOLED|مختصر|متوازن|مفصل|كاملة|مخففة|CONFIGURED_IDLE|v1.3|أنت تستخدم أحدث إصدار|تحميل أندرويد|تحميل آيفون|استخدام أونلاين'.split('|')
-          L('SPEC web/ios:')
-          for s in spec: L(f"{int(s in web)}/{int(s in iosall)} {s}")
-          pathlib.Path('PARITY_AUDIT.md').write_text('# PARITY FIX LOG\n'+'\n'.join(log))
-          print('\n'.join(log[:60]))
+          web=web.replace('</body>',parity+'</body>',1) if '</body>' in web else web+parity
+          for p in ['web/index.html','dl/index.html']:
+           pathlib.Path(p).write_text(web); print(p,hashlib.sha256(web.encode()).hexdigest()[:12],len(web))
+          # log theme storage lines for audit
+          lines=[l.strip()[:240] for l in web.splitlines() if ('localStorage' in l or 'data-theme' in l or 'dataset.theme' in l)][:40]
+          pathlib.Path('PARITY_AUDIT.md').write_text('# PARITY V2\n'+'\n'.join(lines))
           PY
-      - name: Sync iOS into GOBLE and publish all
+      - name: Publish
         run: |
-          rm -rf ios && cp -r dl/ios ios
           git config user.name 'mido-mb'; git config user.email 'mido-mb@users.noreply.github.com'
-          git add web/index.html ios PARITY_AUDIT.md; git diff --cached --quiet || git commit -m 'fix: Android parity for web and iOS [skip ci]'; git push
-          cd dl && git config user.name 'mido-mb' && git config user.email 'mido-mb@users.noreply.github.com' && git add index.html ios && (git diff --cached --quiet || git commit -m 'fix: Android parity web and native iOS') && git push; cd ..
-          cd io && git config user.name 'mido-mb' && git config user.email 'mido-mb@users.noreply.github.com' && git add index.html goble/index.html && (git diff --cached --quiet || git commit -m 'fix: Android parity web sync') && git push; cd ..
+          git add web/index.html PARITY_AUDIT.md; git diff --cached --quiet || git commit -m 'fix: Android parity v2 [skip ci]'; git push
+          cd dl && git config user.name 'mido-mb' && git config user.email 'mido-mb@users.noreply.github.com' && git add index.html && (git diff --cached --quiet || git commit -m 'fix: Android parity v2') && git push
