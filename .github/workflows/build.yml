@@ -82,7 +82,7 @@ jobs:
           git config user.name "mido-mb"; git config user.email "mido11mb@gmail.com"; git add app/src app/build.gradle.kts worker/src; git add -f debug.keystore; git diff --cached --quiet || git commit -m "GOBLE 1.3: real server chat, demo off, new model"; git push
       - name: Test Worker chat endpoint (wait for Cloudflare deploy)
         run: |
-          for i in $(seq 1 15); do curl -sS --max-time 90 -X POST https://goble.mido11mb.workers.dev/v1/chat/stream -H 'Content-Type: application/json' -H 'Authorization: Bearer ' -d '{"model":"gemini-3.5-flash-lite","systemInstruction":"Reply briefly.","contents":[{"role":"user","parts":[{"text":"Say hello in one word"}]}],"webSearch":false,"maxOutputTokens":256}' -o /tmp/chat.out; echo "attempt $i:"; head -c 600 /tmp/chat.out; echo; if grep -q 'candidates' /tmp/chat.out; then echo 'WORKER CHAT OK'; exit 0; fi; sleep 20; done; echo 'WORKER CHAT FAILED'; exit 1
+          for i in $(seq 1 15); do curl -sS --max-time 90 -X POST https://goble.mido11mb.workers.dev/v1/chat/stream -H 'Content-Type: application/json' -H 'Authorization: Bearer ' -d '{"model":"gemini-3.5-flash-lite","systemInstruction":"Reply briefly.","contents":[{"role":"user","parts":[{"text":"Search the web: who is the current president of Algeria in December 2026? Answer with sources."}]}],"webSearch":false,"maxOutputTokens":1024}' -o /tmp/chat.out; echo "attempt $i:"; head -c 3000 /tmp/chat.out; echo; if grep -q 'groundingChunks' /tmp/chat.out && grep -q 'candidates' /tmp/chat.out; then echo 'WORKER SEARCH OK'; exit 0; fi; sleep 20; done; echo 'WORKER CHAT FAILED'; exit 1
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.3.1'
