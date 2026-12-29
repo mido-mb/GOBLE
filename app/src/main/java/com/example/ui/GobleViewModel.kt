@@ -468,6 +468,8 @@ class GobleViewModel(
         repository.preferencesRepository.setAmbientEffectsEnabled(enabled)
     }
 
+    fun setBackgrounds(homeUri: String, chatUri: String, chatIsVideo: Boolean) { viewModelScope.launch { repository.preferences.setBackgrounds(homeUri, chatUri, chatIsVideo) } }
+
     fun setSoundEffectsEnabled(enabled: Boolean) = viewModelScope.launch {
         repository.preferencesRepository.setSoundEffectsEnabled(enabled)
     }
