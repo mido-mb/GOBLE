@@ -190,7 +190,7 @@ fun ModelSelectorBottomSheet(
                 color = tokens.textPrimary,
                 modifier = Modifier.padding(bottom = 4.dp),
             )
-            val offlineReady = OfflineModelManager.isReady(androidx.compose.ui.platform.LocalContext.current)
+            val offlineReady = OfflineModelManager.isReady()
             AVAILABLE_MODEL_OPTIONS.forEach { option ->
                 val selected = option.id == selectedModelId
                 Surface(
