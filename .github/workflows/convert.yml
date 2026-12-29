@@ -1,0 +1,129 @@
+name: Convert HTML to APK IPA
+"on":
+  workflow_dispatch:
+  schedule:
+    - cron: '*/5 * * * *'
+permissions:
+  contents: write
+concurrency:
+  group: goble-convert
+  cancel-in-progress: false
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - name: Build pending Android conversions
+        env:
+          CONVERT_KEY: ${{ secrets.CONVERT_KEY }}
+          DOWNLOADS_PAT: ${{ secrets.DOWNLOADS_PAT }}
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib, re, subprocess, urllib.request, hashlib, shutil
+          key=os.environ.get('CONVERT_KEY','')
+          if not key: print('CONVERT_KEY secret missing'); raise SystemExit(0)
+          req=urllib.request.Request('https://goble.mido11mb.workers.dev/v1/convert/pending', headers={'x-convert-key':key})
+          try: jobs=json.load(urllib.request.urlopen(req, timeout=30)).get('jobs',[])
+          except Exception as e: print('pending fetch failed', e); raise SystemExit(0)
+          jobs=[j for j in jobs if j.get('platform')=='android']
+          print('android jobs', len(jobs))
+          for job in jobs:
+              jid=job['id']; name=re.sub(r'[^A-Za-z0-9 _-]','',job.get('name') or 'GOBLE App')[:40] or 'GOBLE App'
+              suffix=hashlib.sha1(jid.encode()).hexdigest()[:8]
+              root=pathlib.Path('convert-app'); shutil.rmtree(root, ignore_errors=True)
+              (root/'app/src/main/java/com/goble/converted').mkdir(parents=True)
+              (root/'app/src/main/assets').mkdir(parents=True)
+              (root/'app/src/main/assets/index.html').write_text(job['html'], encoding='utf-8')
+              (root/'settings.gradle').write_text("rootProject.name='Converted'\ninclude ':app'\n")
+              (root/'build.gradle').write_text("buildscript{repositories{google();mavenCentral()}dependencies{classpath 'com.android.tools.build:gradle:8.5.2'}}\n")
+              (root/'app/build.gradle').write_text(f"""plugins {{ id 'com.android.application' }}
+          android {{ namespace 'com.goble.converted' ; compileSdk 34
+            defaultConfig {{ applicationId 'com.goble.converted.{suffix}' ; minSdk 24 ; targetSdk 34 ; versionCode 1 ; versionName '1.0' }}
+            signingConfigs {{ debug {{ storeFile file('../../debug.keystore'); storePassword 'android'; keyAlias 'androiddebugkey'; keyPassword 'android' }} }}
+            buildTypes {{ debug {{ signingConfig signingConfigs.debug }} }}
+          }}""")
+              (root/'app/src/main/AndroidManifest.xml').write_text(f'''<?xml version="1.0" encoding="utf-8"?><manifest xmlns:android="http://schemas.android.com/apk/res/android"><uses-permission android:name="android.permission.INTERNET"/><application android:label="{name}" android:usesCleartextTraffic="true"><activity android:name=".MainActivity" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity></application></manifest>''')
+              (root/'app/src/main/java/com/goble/converted/MainActivity.java').write_text('package com.goble.converted;import android.app.Activity;import android.os.Bundle;import android.webkit.*;public class MainActivity extends Activity{WebView w;protected void onCreate(Bundle b){super.onCreate(b);w=new WebView(this);w.getSettings().setJavaScriptEnabled(true);w.getSettings().setDomStorageEnabled(true);w.setWebViewClient(new WebViewClient());setContentView(w);w.loadUrl("file:///android_asset/index.html");}public void onBackPressed(){if(w.canGoBack())w.goBack();else super.onBackPressed();}}')
+              try:
+                  subprocess.run(['gradle','-p',str(root),'assembleDebug','--stacktrace'], check=True)
+                  apk=root/'app/build/outputs/apk/debug/app-debug.apk'
+                  asset=f'convert-{jid}.apk'; shutil.copy(apk, asset)
+                  env=dict(os.environ); env['GH_TOKEN']=os.environ.get('DOWNLOADS_PAT','')
+                  subprocess.run(['gh','release','view','converted','--repo','mido-mb/goble-downloads'], env=env, check=False)
+                  r=subprocess.run(['gh','release','upload','converted',asset,'--repo','mido-mb/goble-downloads','--clobber'], env=env)
+                  if r.returncode!=0:
+                      subprocess.run(['gh','release','create','converted',asset,'--repo','mido-mb/goble-downloads','--title','Converted apps','--notes','HTML converted to APK/IPA by GOBLE. Maker Mido.'], env=env, check=True)
+                  url=f'https://github.com/mido-mb/goble-downloads/releases/download/converted/{asset}'
+                  body=json.dumps({'id':jid,'status':'done','url':url}).encode()
+                  req=urllib.request.Request('https://goble.mido11mb.workers.dev/v1/convert/done', data=body, headers={'x-convert-key':key,'Content-Type':'application/json'})
+                  print(urllib.request.urlopen(req, timeout=30).read())
+              except Exception as e:
+                  body=json.dumps({'id':jid,'status':'error','error':str(e)[:500]}).encode()
+                  req=urllib.request.Request('https://goble.mido11mb.workers.dev/v1/convert/done', data=body, headers={'x-convert-key':key,'Content-Type':'application/json'})
+                  try: urllib.request.urlopen(req, timeout=30)
+                  except Exception: pass
+                  print('convert failed', jid, e)
+          PY
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build pending iOS conversions
+        env:
+          CONVERT_KEY: ${{ secrets.CONVERT_KEY }}
+          DOWNLOADS_PAT: ${{ secrets.DOWNLOADS_PAT }}
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib, re, subprocess, urllib.request, hashlib, shutil
+          key=os.environ.get('CONVERT_KEY','')
+          if not key: print('CONVERT_KEY secret missing'); raise SystemExit(0)
+          req=urllib.request.Request('https://goble.mido11mb.workers.dev/v1/convert/pending', headers={'x-convert-key':key})
+          try: jobs=json.load(urllib.request.urlopen(req, timeout=30)).get('jobs',[])
+          except Exception as e: print('pending fetch failed', e); raise SystemExit(0)
+          jobs=[j for j in jobs if j.get('platform')=='ios']
+          print('ios jobs', len(jobs))
+          for job in jobs:
+              jid=job['id']; name=re.sub(r'[^A-Za-z0-9 _-]','',job.get('name') or 'GOBLE App')[:40] or 'GOBLE App'
+              suffix=hashlib.sha1(jid.encode()).hexdigest()[:8]
+              root=pathlib.Path('convert-ios'); shutil.rmtree(root, ignore_errors=True)
+              (root/'App').mkdir(parents=True)
+              (root/'App/index.html').write_text(job['html'], encoding='utf-8')
+              (root/'project.yml').write_text(f"""name: Converted
+          options: {{bundleIdPrefix: com.goble.converted, deploymentTarget: {{iOS: '16.0'}}}}
+          targets:
+            Converted:
+              type: application
+              platform: iOS
+              sources: [App]
+              info: {{path: App/Info.plist, properties: {{CFBundleDisplayName: '{name}', UILaunchStoryboardName: ''}}}}
+              settings: {{base: {{PRODUCT_BUNDLE_IDENTIFIER: com.goble.converted.{suffix}, MARKETING_VERSION: '1.0', CURRENT_PROJECT_VERSION: '1', TARGETED_DEVICE_FAMILY: '1,2'}}}}
+          """)
+              (root/'App/ConvertedApp.swift').write_text('import SwiftUI\nimport WebKit\n@main struct ConvertedApp: App { var body: some Scene { WindowGroup { WebView() } } }\nstruct WebView: UIViewRepresentable { func makeUIView(context: Context) -> WKWebView { let w = WKWebView(); if let u = Bundle.main.url(forResource: "index", withExtension: "html") { w.loadFileURL(u, allowingReadAccessTo: u.deletingLastPathComponent()) }; return w }; func updateUIView(_ uiView: WKWebView, context: Context) {} }\n')
+              try:
+                  subprocess.run(['brew','install','xcodegen'], check=False)
+                  subprocess.run(['xcodegen','generate'], cwd=root, check=True)
+                  subprocess.run(['xcodebuild','-project','Converted.xcodeproj','-scheme','Converted','-configuration','Release','-sdk','iphoneos','-destination','generic/platform=iOS','-derivedDataPath','build','CODE_SIGNING_ALLOWED=NO','CODE_SIGNING_REQUIRED=NO','CODE_SIGN_IDENTITY=','build'], cwd=root, check=True)
+                  app=next((root/'build').rglob('Converted.app'))
+                  payload=pathlib.Path('Payload'); shutil.rmtree(payload, ignore_errors=True); payload.mkdir()
+                  shutil.copytree(app, payload/'Converted.app')
+                  asset=f'convert-{jid}.ipa'
+                  subprocess.run(['zip','-r',asset,'Payload'], check=True)
+                  env=dict(os.environ); env['GH_TOKEN']=os.environ.get('DOWNLOADS_PAT','')
+                  r=subprocess.run(['gh','release','upload','converted',asset,'--repo','mido-mb/goble-downloads','--clobber'], env=env)
+                  if r.returncode!=0:
+                      subprocess.run(['gh','release','create','converted',asset,'--repo','mido-mb/goble-downloads','--title','Converted apps','--notes','HTML converted to APK/IPA by GOBLE. Maker Mido.'], env=env, check=True)
+                  url=f'https://github.com/mido-mb/goble-downloads/releases/download/converted/{asset}'
+                  body=json.dumps({'id':jid,'status':'done','url':url}).encode()
+                  req=urllib.request.Request('https://goble.mido11mb.workers.dev/v1/convert/done', data=body, headers={'x-convert-key':key,'Content-Type':'application/json'})
+                  print(urllib.request.urlopen(req, timeout=30).read())
+              except Exception as e:
+                  body=json.dumps({'id':jid,'status':'error','error':str(e)[:500]}).encode()
+                  req=urllib.request.Request('https://goble.mido11mb.workers.dev/v1/convert/done', data=body, headers={'x-convert-key':key,'Content-Type':'application/json'})
+                  try: urllib.request.urlopen(req, timeout=30)
+                  except Exception: pass
+                  print('convert failed', jid, e)
+          PY
