@@ -18,6 +18,7 @@ class GobleSpeechManager(private val context: Context) : TextToSpeech.OnInitList
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private var recognizer: SpeechRecognizer? = null
+    private var onSpeakDone: (() -> Unit)? = null
 
     private val _isSpeaking = MutableStateFlow(false)
     val isSpeaking: StateFlow<Boolean> = _isSpeaking.asStateFlow()
@@ -48,22 +49,17 @@ class GobleSpeechManager(private val context: Context) : TextToSpeech.OnInitList
                     _isSpeaking.value = true
                 }
 
-                override fun onDone(utteranceId: String?) {
-                    _isSpeaking.value = false
-                    _speakingMessageId.value = null
-                }
+                override fun onDone(utteranceId: String?) { _isSpeaking.value = false; _speakingMessageId.value = null; val callback = onSpeakDone; onSpeakDone = null; callback?.invoke() }
 
                 @Deprecated("Deprecated in Java")
-                override fun onError(utteranceId: String?) {
-                    _isSpeaking.value = false
-                    _speakingMessageId.value = null
-                }
+                override fun onError(utteranceId: String?) { _isSpeaking.value = false; _speakingMessageId.value = null; val callback = onSpeakDone; onSpeakDone = null; callback?.invoke() }
             })
         }
     }
 
-    fun speak(text: String, messageId: Long? = null) {
-        if (!ttsReady || text.isBlank()) return
+    fun speak(text: String, messageId: Long? = null, onDone: (() -> Unit)? = null) {
+        if (!ttsReady || text.isBlank()) { onDone?.invoke(); return }
+        onSpeakDone = onDone
         stopSpeaking()
         val hasArabic = text.any { it in '\u0600'..'\u06FF' }
         val targetLocale = if (hasArabic) Locale("ar") else Locale.US
@@ -78,6 +74,7 @@ class GobleSpeechManager(private val context: Context) : TextToSpeech.OnInitList
     }
 
     fun stopSpeaking() {
+        onSpeakDone = null
         runCatching { tts?.stop() }
         _isSpeaking.value = false
         _speakingMessageId.value = null
@@ -142,6 +139,9 @@ class GobleSpeechManager(private val context: Context) : TextToSpeech.OnInitList
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ar-SA")
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1500L)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1500L)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 3000L)
         }
         runCatching { recognizer?.startListening(intent) }
             .onFailure {
