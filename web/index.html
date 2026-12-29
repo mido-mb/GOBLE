@@ -153,7 +153,7 @@ nav button.on{color:#fff}
 var SERVER='https://goble.mido11mb.workers.dev';
 var FALLBACK_DL='https://github.com/mido-mb/goble-downloads/releases/latest/download/GOBLE.apk';
 var SYSTEM='أنت GOBLE، مساعد ذكاء اصطناعي ودود يتحدث العربية أساساً ويرد بلغة المستخدم. صانعك ومطوّرك هو Mido؛ إذا سُئلت من صنعك أو من طوّرك فأجب بوضوح: Mido. كن مفيداً ومختصراً عند الحاجة، واستخدم تنسيقاً واضحاً.';
-var history=[]; var busy=false;
+var chatHistory=[]; var busy=false;
 
 function setDl(url){['dlBtn','dlBtn2','dlBtn3','dlBtn4'].forEach(function(id){document.getElementById(id).href=url;});}
 fetch(SERVER+'/health').then(function(r){return r.json();}).then(function(j){
@@ -176,7 +176,7 @@ function show(v,btn){document.querySelectorAll('.view').forEach(function(s){s.cl
   document.getElementById('composer').classList.toggle('on',v==='chat'||v==='home');
   if(v==='chat')scrollDown();}
 function ask(t){show('chat');document.getElementById('inp').value=t;if(/[:：]\s*$/.test(t)){document.getElementById('inp').focus();}else send();}
-function clearChat(){history=[];document.getElementById('msgs').innerHTML='';show('chat');}
+function clearChat(){chatHistory=[];document.getElementById('msgs').innerHTML='';show('chat');}
 function scrollDown(){window.scrollTo(0,document.body.scrollHeight);}
 function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
 function render(el,text){
@@ -201,13 +201,13 @@ function send(){
   addMsg('user',text);
   if(/من\s*(صنعك|صانعك|طوّرك|طورك|أنشأك|انشأك|برمجك)|who\s*(made|created|developed)\s*you/i.test(text)){
     var ans='صنعني وطوّرني Mido 👨‍💻';addMsg('bot',ans);
-    history.push({role:'user',parts:[{text:text}]});history.push({role:'model',parts:[{text:ans}]});return;
+    chatHistory.push({role:'user',parts:[{text:text}]});chatHistory.push({role:'model',parts:[{text:ans}]});return;
   }
-  history.push({role:'user',parts:[{text:text}]});
+  chatHistory.push({role:'user',parts:[{text:text}]});
   busy=true;document.getElementById('send').disabled=true;
   var bot=addMsg('bot','…');var full='';
   fetch(SERVER+'/v1/chat/stream',{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({contents:history,systemInstruction:SYSTEM,webSearch:document.getElementById('webSearch').checked})})
+    body:JSON.stringify({contents:chatHistory,systemInstruction:SYSTEM,webSearch:document.getElementById('webSearch').checked})})
   .then(function(res){
     if(!res.ok||!res.body)return res.text().then(function(t){throw new Error(t||('HTTP '+res.status));});
     var reader=res.body.getReader(),dec=new TextDecoder(),buf='';
@@ -226,7 +226,7 @@ function send(){
     return pump();
   }).then(function(){
     if(!full)full='لم يصلني رد من السيرفر، حاول مرة أخرى.';
-    render(bot,full);history.push({role:'model',parts:[{text:full}]});scrollDown();
+    render(bot,full);chatHistory.push({role:'model',parts:[{text:full}]});scrollDown();
   }).catch(function(e){
     render(bot,'⚠️ تعذّر الاتصال بسيرفر GOBLE. تحقق من الإنترنت وحاول مجدداً.');
   }).then(function(){busy=false;document.getElementById('send').disabled=false;});
