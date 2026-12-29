@@ -261,3 +261,18 @@ def fix_worker_ids(s):
     return s
 patch('worker/src/index.ts', fix_worker_ids)
 print('fix pass done')
+
+# --- fix2 StreamEvent.Delta + turns ---
+def fix2_extra(s):
+    s = s.replace('StreamEvent.Text(', 'StreamEvent.Delta(')
+    if 'StreamEvent.Completed' not in s:
+        s = s.replace('close()\n    }\n    awaitClose', 'trySend(StreamEvent.Completed); close()\n    }\n    awaitClose', 1)
+    return s
+patch('app/src/main/java/com/example/extra/GobleExtra.kt', fix2_extra)
+repo3 = find_file('offlineStream(history)') or find_file('offlineStream(turns)')
+print('repo3', repo3)
+if repo3:
+    def fix2_repo(s):
+        return s.replace('offlineStream(history)', 'offlineStream(turns)')
+    patch(repo3, fix2_repo)
+print('fix2 done')
