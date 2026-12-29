@@ -194,7 +194,7 @@ function addMsg(role,text){var d=document.createElement('div');d.className='msg 
 document.getElementById('inp').addEventListener('keydown',function(e){if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send();}});
 document.getElementById('inp').addEventListener('input',function(){this.style.height='auto';this.style.height=Math.min(this.scrollHeight,130)+'px';});
 
-function send(){
+function taskFallback(bot){return fetch(SERVER+'/tasks',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({contents:chatHistory,systemInstruction:SYSTEM,webSearch:document.getElementById('webSearch').checked})}).then(function(r){return r.json();}).then(function(j){if(!j.id)throw new Error('no id');var tries=0;function poll(){return fetch(SERVER+'/tasks/'+j.id).then(function(r){return r.json();}).then(function(t){if(t.status==='done'&&t.result){render(bot,t.result);chatHistory.push({role:'model',parts:[{text:t.result}]});scrollDown();return;}if(t.status==='error')throw new Error(t.error||'error');if(++tries>40)throw new Error('timeout');return new Promise(function(res){setTimeout(res,2500);}).then(poll);});}return poll();}).catch(function(){render(bot,'⚠️ تعذّر الاتصال بسيرفر GOBLE. تحقق من الإنترنت وحاول مجدداً.');});} function send(){
   if(busy)return;
   var inp=document.getElementById('inp'),text=inp.value.trim();if(!text)return;
   show('chat');inp.value='';inp.style.height='auto';
@@ -227,9 +227,7 @@ function send(){
   }).then(function(){
     if(!full)full='لم يصلني رد من السيرفر، حاول مرة أخرى.';
     render(bot,full);chatHistory.push({role:'model',parts:[{text:full}]});scrollDown();
-  }).catch(function(e){
-    render(bot,'⚠️ تعذّر الاتصال بسيرفر GOBLE. تحقق من الإنترنت وحاول مجدداً.');
-  }).then(function(){busy=false;document.getElementById('send').disabled=false;});
+  }).catch(function(e){return taskFallback(bot);}).then(function(){busy=false;document.getElementById('send').disabled=false;});
 }
 if(location.hash==='#online')enterApp();
 </script>
