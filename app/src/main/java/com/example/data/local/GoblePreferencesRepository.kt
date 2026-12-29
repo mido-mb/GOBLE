@@ -41,6 +41,9 @@ class GoblePreferencesRepository(private val context: Context) {
         val MOTION_MODE = stringPreferencesKey("motion_mode")
         val AMBIENT_EFFECTS_ENABLED = booleanPreferencesKey("ambient_effects_enabled")
         val SOUND_EFFECTS_ENABLED = booleanPreferencesKey("sound_effects_enabled")
+        val HOME_BACKGROUND = stringPreferencesKey("home_background_uri")
+        val CHAT_BACKGROUND = stringPreferencesKey("chat_background_uri")
+        val CHAT_BACKGROUND_VIDEO = booleanPreferencesKey("chat_background_is_video")
     }
 
     val preferences: Flow<GoblePreferences> = context.gobleDataStore.data.map { prefs ->
@@ -64,6 +67,9 @@ class GoblePreferencesRepository(private val context: Context) {
             motionMode = MotionMode.fromId(prefs[Keys.MOTION_MODE]),
             ambientEffectsEnabled = prefs[Keys.AMBIENT_EFFECTS_ENABLED] ?: true,
             soundEffectsEnabled = prefs[Keys.SOUND_EFFECTS_ENABLED] ?: false,
+                homeBackgroundUri = prefs[Keys.HOME_BACKGROUND].orEmpty(),
+                chatBackgroundUri = prefs[Keys.CHAT_BACKGROUND].orEmpty(),
+                chatBackgroundIsVideo = prefs[Keys.CHAT_BACKGROUND_VIDEO] ?: false,
         )
     }
 
@@ -114,6 +120,14 @@ class GoblePreferencesRepository(private val context: Context) {
 
     suspend fun setAmbientEffectsEnabled(enabled: Boolean) {
         context.gobleDataStore.edit { it[Keys.AMBIENT_EFFECTS_ENABLED] = enabled }
+    }
+
+    suspend fun setBackgrounds(homeUri: String, chatUri: String, chatIsVideo: Boolean) {
+        context.gobleDataStore.edit { prefs ->
+            prefs[Keys.HOME_BACKGROUND] = homeUri
+            prefs[Keys.CHAT_BACKGROUND] = chatUri
+            prefs[Keys.CHAT_BACKGROUND_VIDEO] = chatIsVideo
+        }
     }
 
     suspend fun setSoundEffectsEnabled(enabled: Boolean) {
