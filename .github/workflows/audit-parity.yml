@@ -8,20 +8,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: git clone --depth 1 https://x-access-token:$TOKEN@github.com/mido-mb/goble-downloads.git dl
-      - name: Parity v4 top bar pin
+      - name: Parity v5 pin top buttons
         run: |
           python3 - <<'PY'
-          import pathlib
+          import pathlib,re
+          pin='''<script id="parity-pin">(function(){function pin(){document.querySelectorAll('button').forEach(function(b){var a=b.getAttribute('aria-label')||'';if(a.indexOf('السمة')>=0||a.indexOf('المظهر')>=0){b.style.setProperty('position','fixed','important');b.style.setProperty('left','14px','important');b.style.setProperty('right','auto','important');b.style.setProperty('top','14px','important');b.style.setProperty('z-index','80','important')}if(a.indexOf('القائمة')>=0){b.style.setProperty('position','fixed','important');b.style.setProperty('right','14px','important');b.style.setProperty('left','auto','important');b.style.setProperty('top','14px','important');b.style.setProperty('z-index','80','important')}})}document.addEventListener('DOMContentLoaded',function(){pin();setInterval(pin,700)})})();</script>'''
           web=pathlib.Path('dl/index.html').read_text(errors='ignore')
-          old="theme.style.order='1';model.style.order='2';menu.style.order='3';model.style.margin='0 auto';"
-          new="theme.style.cssText+=';position:fixed;left:14px;top:14px;z-index:60';menu.style.cssText+=';position:fixed;right:14px;top:14px;z-index:60';model.style.margin='0 auto';"
-          print('order found',web.count(old)); web=web.replace(old,new)
-          old2="(b.tagName==='BUTTON'||b.tagName==='A'||t===h)"
-          print('hide found',web.count(old2)); web=web.replace(old2,"(b.tagName==='BUTTON'||b.tagName==='A'||t.indexOf(h)===0)")
+          web=re.sub(r'<script id="parity-pin">.*?</script>','',web,flags=re.S)
+          web=web.replace('</body>',pin+'</body>',1)
           for p in ['web/index.html','dl/index.html']: pathlib.Path(p).write_text(web)
+          print('pinned')
           PY
       - name: Publish
         run: |
           git config user.name 'mido-mb'; git config user.email 'mido-mb@users.noreply.github.com'
-          git add web/index.html; git diff --cached --quiet || git commit -m 'fix: Android parity v4 [skip ci]'; git push
-          cd dl && git config user.name 'mido-mb' && git config user.email 'mido-mb@users.noreply.github.com' && git add index.html && (git diff --cached --quiet || git commit -m 'fix: Android parity v4') && git push
+          git add web/index.html; git diff --cached --quiet || git commit -m 'fix: Android parity v5 [skip ci]'; git push
+          cd dl && git config user.name 'mido-mb' && git config user.email 'mido-mb@users.noreply.github.com' && git add index.html && (git diff --cached --quiet || git commit -m 'fix: Android parity v5') && git push
