@@ -276,3 +276,16 @@ if repo3:
         return s.replace('offlineStream(history)', 'offlineStream(turns)')
     patch(repo3, fix2_repo)
 print('fix2 done')
+
+# --- fix3 callbackFlow trySend ---
+repo4 = find_file('offlineStream(turns)')
+print('repo4', repo4)
+if repo4:
+    txt = read(repo4)
+    i = txt.find('offlineStream')
+    print('STREAMCHAT CONTEXT:', txt[max(0,i-500):i+300])
+    def fix3_repo(s):
+        s = s.replace('offlineStream(turns).collect { emit(it) }; return@flow', 'offlineStream(turns).collect { trySend(it) }; close(); return@callbackFlow')
+        return s
+    patch(repo4, fix3_repo)
+print('fix3 done')
