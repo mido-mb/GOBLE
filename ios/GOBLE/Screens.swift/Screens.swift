@@ -391,7 +391,7 @@ func currentPalette(_ store: Store, systemDark: Bool = true) -> Palette {
     case .light: dark = false
     case .dark, .amoled: dark = true
     }
-    return makePalette(dark: dark, amoled: store.prefs.themeMode == .amoled,
+    return makePalette(dark: dark, amoled: store.prefs.themeMode == .dark,
                        presetId: store.prefs.accentPresetId, customHex: store.prefs.customAccentHex)
 }
 

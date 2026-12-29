@@ -28,13 +28,13 @@ struct ContentView: View {
     @State private var revealColor: Color = .clear
     var dark: Bool {
         switch store.prefs.themeMode {
-        case .system: return systemScheme == .amoled
+        case .system: return systemScheme == .dark
         case .light: return false
         case .dark, .amoled: return true
         }
     }
     var palette: Palette {
-        makePalette(dark: dark, amoled: store.prefs.themeMode == .amoled,
+        makePalette(dark: dark, amoled: store.prefs.themeMode == .dark,
                     presetId: store.prefs.accentPresetId, customHex: store.prefs.customAccentHex)
     }
     var scale: CGFloat { CGFloat(store.prefs.fontScale) }
