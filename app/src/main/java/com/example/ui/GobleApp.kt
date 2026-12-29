@@ -271,7 +271,7 @@ fun GobleApp(
     val audioPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) {
             if (liveVoicePendingPermission) { liveVoicePendingPermission = false; liveVoiceStarter?.invoke() }
-            else viewModel.speechManager.startListening(onResult = { spoken -> viewModel.setDraft(spoken) }, onError = { viewModel.showMessage(it) })
+            else viewModel.speechManager.startListening(onResult = { spoken -> viewModel.updateDraft(spoken) }, onError = { viewModel.showMessage(it) })
         } else { liveVoiceActive = false; liveVoicePendingPermission = false; viewModel.showMessage("يلزم إذن الميكروفون لاستعمال الدردشة الصوتية") }
     }
     val notifPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { _ ->
@@ -301,7 +301,7 @@ fun GobleApp(
         if (autoSendToChat) { if (!liveVoiceActive) { liveVoiceActive = true; liveVoiceErrorCount = 0 }; startLiveVoiceListening(); return }
         if (viewModel.speechManager.isListening.value) { viewModel.speechManager.stopListening(); return }
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-            viewModel.speechManager.startListening(onResult = { spoken -> viewModel.setDraft(spoken) }, onError = { viewModel.showMessage(it) })
+            viewModel.speechManager.startListening(onResult = { spoken -> viewModel.updateDraft(spoken) }, onError = { viewModel.showMessage(it) })
         } else { audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) }
     }
 
