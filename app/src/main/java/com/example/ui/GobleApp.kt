@@ -191,6 +191,10 @@ fun GobleApp(
     var showInChatSearch by remember { mutableStateOf(false) }
     var isContentScrolled by remember { mutableStateOf(false) }
     var showModelSheet by remember { mutableStateOf(false) }
+    var liveVoiceActive by remember { mutableStateOf(false) }
+    var liveVoicePendingPermission by remember { mutableStateOf(false) }
+    var liveVoiceErrorCount by remember { mutableStateOf(0) }
+    var liveVoiceStarter by remember { mutableStateOf<(() -> Unit)?>(null) }
     var optionsMessage by remember { mutableStateOf<MessageEntity?>(null) }
     var sessionToRename by remember { mutableStateOf<SessionEntity?>(null) }
     var renameDraft by remember { mutableStateOf("") }
@@ -264,13 +268,9 @@ fun GobleApp(
     }
     val audioPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) {
-            viewModel.speechManager.startListening(
-                onResult = { spoken -> viewModel.updateDraft((draftText + " " + spoken).trim()) },
-                onError = { viewModel.showMessage(it) },
-            )
-        } else {
-            viewModel.showMessage(context.getString(R.string.voice_permission_needed))
-        }
+            if (liveVoicePendingPermission) { liveVoicePendingPermission = false; liveVoiceStarter?.invoke() }
+            else viewModel.speechManager.startListening(onResult = { spoken -> viewModel.setDraft(spoken) }, onError = { viewModel.showMessage(it) })
+        } else { liveVoiceActive = false; liveVoicePendingPermission = false; viewModel.showMessage("يلزم إذن الميكروفون لاستعمال الدردشة الصوتية") }
     }
     val notifPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { _ ->
         pendingReminderAction?.let { (t, m) -> viewModel.addReminder(t, m) }
@@ -819,6 +819,7 @@ fun GobleApp(
                             composable("settings") {
                                 GobleSettingsScreen(
                                     preferences = preferences,
+                        onSetBackgrounds = { homeUri, chatUri, chatIsVideo -> viewModel.setBackgrounds(homeUri, chatUri, chatIsVideo) },
                                     serverStatus = serverStatus,
                                     serverStatusMessage = serverStatusMessage,
                                     onSaveServerConfig = viewModel::saveServerConfig,
