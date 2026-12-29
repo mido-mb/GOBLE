@@ -19,7 +19,7 @@ async function verifyGoogle(env, idToken){
   const r = await fetch('https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(idToken));
   if(!r.ok) return null;
   const t = await r.json();
-  const allowed = [env.GOOGLE_WEB_CLIENT_ID, env.GOOGLE_IOS_CLIENT_ID, env.GOOGLE_ANDROID_CLIENT_ID, '__GOOGLE_WEB_CLIENT_ID__', '__GOOGLE_IOS_CLIENT_ID__'].filter(x=>x && !String(x).startsWith('__'));
+  const allowed = [env.GOOGLE_WEB_CLIENT_ID, env.GOOGLE_IOS_CLIENT_ID, env.GOOGLE_ANDROID_CLIENT_ID, '623451271808-up9ai6581u51hjsgtl18onck6pe9bna4.apps.googleusercontent.com', '623451271808-f8sr4d1apjdfdu1v4mpvvn0sk4br8926.apps.googleusercontent.com'].filter(x=>x && !String(x).startsWith('__'));
   if(allowed.length && !allowed.includes(t.aud)) return null;
   if(t.email_verified !== 'true' && t.email_verified !== true) return null;
   return t;

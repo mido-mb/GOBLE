@@ -159,7 +159,7 @@ class CloudflareWorkerModelProvider : ModelProvider {
         webSearch: Boolean,
         maxOutputTokens: Int,
     ): Flow<StreamEvent> = callbackFlow {
-        if (model == "goble-offline") return offlineStream(history)
+        if (model == "goble-offline") { offlineStream(history).collect { emit(it) }; return@flow }
         val cleanUrl = serverUrl.trim().trimEnd('/')
         if (cleanUrl.isEmpty()) {
             trySend(StreamEvent.Failed("الخادم لم يُجهّز بعد", serverNotConfigured = true))

@@ -35,7 +35,7 @@ import org.json.JSONObject
 // GOBLE 1.4 additions by Mido: GOBLE OFFLINE, Google sync, HTML -> APK.
 object GobleExtraConfig {
     // Web OAuth client ID (public identifier, not a secret). Replaced by patch script if needed.
-    const val GOOGLE_WEB_CLIENT_ID = "__GOOGLE_WEB_CLIENT_ID__"
+    const val GOOGLE_WEB_CLIENT_ID = "623451271808-up9ai6581u51hjsgtl18onck6pe9bna4.apps.googleusercontent.com"
     const val WORKER = "https://goble.mido11mb.workers.dev"
     const val OFFLINE_MODEL_ID = "goble-offline"
     const val MODEL_NAME = "Qwen2.5-1.5B-Instruct Q4_K_M (GGUF)"
@@ -121,8 +121,8 @@ fun offlineStream(history: List<ChatTurn>): Flow<StreamEvent> = callbackFlow {
     val job = launch(Dispatchers.IO) {
         try {
             val err = LlamaBridge.nativeGenerate(file.absolutePath, sb.toString(), TokenCallback { t -> trySend(StreamEvent.Text(t)) })
-            if (err.isNotEmpty()) trySend(StreamEvent.Text("\n[" + err + "]")
-        } catch (e: Exception) { trySend(StreamEvent.Text("\nخطأ في التشغيل دون اتصال: " + e.message) }
+            if (err.isNotEmpty()) trySend(StreamEvent.Text("\n[" + err + "]"))
+        } catch (e: Exception) { trySend(StreamEvent.Text("\nخطأ في التشغيل دون اتصال: " + e.message)) }
         close()
     }
     awaitClose { try { LlamaBridge.nativeStop() } catch (e: Throwable) {}; job.cancel() }
