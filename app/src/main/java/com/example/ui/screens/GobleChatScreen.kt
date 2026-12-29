@@ -187,7 +187,9 @@ fun GobleChatScreen(
         }
     }
 
-    Column(modifier = modifier.fillMaxSize()) {
+    Box(modifier = modifier.fillMaxSize()) {
+        GobleMediaBackground(uriString = preferences.chatBackgroundUri, isVideo = preferences.chatBackgroundIsVideo)
+        Column(modifier = Modifier.fillMaxSize()) {
         // Temporary chat pill
         AnimatedVisibility(visible = isTemporary) {
             Surface(
@@ -384,6 +386,7 @@ fun GobleChatScreen(
             onSend = onSend,
             onStop = onStop,
         )
+    }
     }
 
     if (editingMsg != null) {
