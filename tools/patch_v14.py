@@ -298,3 +298,14 @@ def fix4_extra(s):
     return s
 patch('app/src/main/java/com/example/extra/GobleExtra.kt', fix4_extra)
 print('fix4 done')
+
+# --- fix5 Completed(false,0) ---
+def fix5_extra(s):
+    return s.replace('StreamEvent.Completed("")', 'StreamEvent.Completed(false, 0)')
+patch('app/src/main/java/com/example/extra/GobleExtra.kt', fix5_extra)
+print('fix5 done')
+
+
+
+
+
