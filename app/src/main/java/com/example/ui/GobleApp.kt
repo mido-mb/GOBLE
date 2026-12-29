@@ -992,7 +992,4 @@ fun GobleApp(
                     viewModel.showMessage("رابط التحديث غير آمن أو غير صالح")
                 }
             },
-            onDismiss = viewModel::dismissUpdateSheet,
-        )
-    }
 }
