@@ -23,7 +23,7 @@ object ArtifactExtractor {
                 else -> ArtifactKind.DOCUMENT
             }
             val title = when (kind) {
-                ArtifactKind.HTML -> "صفحة HTML #${idx + 1}"
+                ArtifactKind.HTML -> (Regex("<title>([^<]+)</title>", RegexOption.IGNORE_CASE).find(body)?.groupValues?.get(1)?.trim()?.takeIf { it.isNotEmpty() } ?: "تطبيق HTML #${idx + 1}")
                 ArtifactKind.MARKDOWN -> "مستند Markdown #${idx + 1}"
                 ArtifactKind.CODE -> "كود ${lang.uppercase()} #${idx + 1}"
                 ArtifactKind.DOCUMENT -> "مستند #${idx + 1}"
@@ -39,6 +39,17 @@ object ArtifactExtractor {
                     groupId = UUID.randomUUID().toString(),
                 )
             )
+        }
+        if (list.none { it.kind == ArtifactKind.HTML.id }) {
+            val htmlStart = markdown.indexOf("<!DOCTYPE html>", ignoreCase = true).takeIf { it >= 0 } ?: markdown.indexOf("<html", ignoreCase = true)
+            if (htmlStart >= 0) {
+                val htmlEnd = markdown.lastIndexOf("</html>", ignoreCase = true)
+                if (htmlEnd > htmlStart) {
+                    val html = markdown.substring(htmlStart, htmlEnd + 7).trim()
+                    val htmlTitle = Regex("<title>([^<]+)</title>", RegexOption.IGNORE_CASE).find(html)?.groupValues?.get(1)?.trim()?.takeIf { it.isNotEmpty() } ?: "تطبيق HTML"
+                    list.add(ArtifactEntity(sessionId = sessionId, title = htmlTitle, kind = ArtifactKind.HTML.id, language = "html", content = html, version = 1, groupId = UUID.randomUUID().toString()))
+                }
+            }
         }
         return list
     }
