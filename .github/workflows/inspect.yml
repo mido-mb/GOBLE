@@ -1,0 +1,22 @@
+name: inspect
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/inspect.yml']
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dump anchors
+        run: |
+          echo '===FILES==='; find app/src ios worker -type f | sort
+          echo '===MODEL MENU==='; grep -rn -A6 -B6 'AVAILABLE_MODEL_OPTIONS' app/src --include='*.kt' | head -n 200
+          echo '===SEND==='; grep -rn -E 'fun (send|onSend|submit)|streamChat|generateResponse|isGenerating' app/src --include='*.kt' | head -n 120
+          echo '===TOOLS FUN==='; grep -n -E '^fun |^@Composable|LazyColumn|items\(' app/src/main/java/com/example/ui/screens/GobleToolsScreen.kt | head -n 80
+          echo '===ARTIFACTS==='; grep -n -E 'combinedClickable|onLongClick|DropdownMenu|html|Html|HTML' app/src/main/java/com/example/ui/screens/GobleArtifactsScreen.kt | head -n 120
+          echo '===SETTINGS==='; grep -n -E '^fun |Text\(' app/src/main/java/com/example/ui/screens/GobleSettingsScreen.kt | head -n 100
+          echo '===VOICE==='; grep -rn -E 'SpeechRecognizer|TextToSpeech|RecognizerIntent|voice' app/src --include='*.kt' | head -n 80
+          echo '===PREFS==='; grep -rn -E 'data class.*Settings|selectedModel|DataStore|preferences' app/src/main/java/com/example/data --include='*.kt' | head -n 100
+          echo '===MANIFEST==='; cat app/src/main/AndroidManifest.xml
+          echo '===WORKER ROUTES==='; grep -oE "pathname[^;]{0,120}" worker/src/index.ts | head -n 60
