@@ -171,8 +171,8 @@ input[type=range]{width:150px;accent-color:var(--acc)}
 <div id="ambient"><i style="width:340px;height:340px;top:-90px;inset-inline-start:-70px"></i><i style="width:260px;height:260px;bottom:-70px;inset-inline-end:-50px;animation-delay:-6s"></i></div>
 <section id="landing">
 <div id="landLogo"></div><h1>GOBLE</h1><p class="sub">مساعدك الذكي بالعربية</p>
-<div class="entryBtns"><a class="btn primary" id="dlBtn" href="https://github.com/mido-mb/goble-downloads/releases/latest/download/GOBLE.apk">⬇ تحميل التطبيق</a><button class="btn ghost" id="onlineBtn">استخدام أونلاين</button></div>
-<p class="meta" id="landMeta">جارٍ التحقق من أحدث إصدار...</p>
+<div class="entryBtns"><a class="btn primary" id="dlBtn" href="https://github.com/mido-mb/goble-downloads/releases/latest/download/GOBLE.apk">⬇ تحميل أندرويد</a><a class="btn ghost" id="ipaBtn" href="https://github.com/mido-mb/goble-downloads/releases/download/ios/GOBLE.ipa">🍎 تحميل آيفون (IPA)</a><button class="btn ghost" id="onlineBtn">استخدام أونلاين</button></div>
+<p class="meta">نسخة الآيفون تُوقّع بـ AltStore أو SideStore وتُجدّد كل 7 أيام</p><p class="meta" id="landMeta">جارٍ التحقق من أحدث إصدار...</p>
 <p class="meta">صُنع بواسطة Mido</p>
 </section>
 <div id="app">
@@ -237,7 +237,7 @@ async function loadVersion(){try{const r=await fetch(SERVER+'/version');const d=
 loadVersion();
 setTimeout(()=>{const s=$('splash');s.style.opacity='0';setTimeout(()=>s.remove(),520)},1150);
 if(prefs.biometricEnabled&&prefs.pin)showLock();
-$('onlineBtn').onclick=()=>{$('landing').style.display='none';$('app').style.display='flex';applyPrefs();renderHome();renderDrawer();loadBgs();if(!prefs.onboarded)showOnboarding()};
+$('onlineBtn').onclick=()=>{$('landing').style.display='none';$('app').style.display='flex';applyPrefs();renderHome();renderDrawer();loadBgs();if(!prefs.onboarded)showOnboarding()};if(new URLSearchParams(location.search).get('online')==='1')$('onlineBtn').click();
 function showOnboarding(){openSheet('<div style="text-align:center">'+logo(72,false)+'<h3>مرحباً بك في GOBLE</h3><p style="color:var(--sec)">مساعدك الذكي بالعربية. اسأل، اكتب كوداً، أنشئ صفحات وتطبيقات HTML، وتحدث صوتياً.</p><div class="field" style="text-align:start"><label>الاسم المعروض في التحية</label><input id="obName" placeholder="مثال: محمد" value="'+esc(prefs.userName)+'"></div><button class="btn primary" style="width:100%" onclick="finishOnboard()">ابدأ الآن</button><button class="btn ghost" style="width:100%;margin-top:8px" onclick="finishOnboard()">تخطي</button></div>')}
 window.finishOnboard=()=>{const n=$('obName');if(n)prefs.userName=n.value.trim();prefs.onboarded=true;applyPrefs();closeSheet();renderHome()};
 function greeting(){const h=new Date().getHours();let g=h>=5&&h<12?'صباح الخير':h>=12&&h<17?'طاب يومك':h>=17&&h<22?'مساء الخير':'ليلاً هادئاً';return prefs.userName?g+'، '+prefs.userName:g}
