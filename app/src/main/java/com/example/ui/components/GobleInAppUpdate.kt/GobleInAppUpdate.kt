@@ -29,7 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
-import com.example.data.remote.AppUpdateInfo
+import com.example.domain.model.AppUpdateInfo
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
