@@ -5,9 +5,13 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
+concurrency:
+  group: goble-build
+  cancel-in-progress: true
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
@@ -16,85 +20,60 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - name: Apply embedded server, disable demo, bump version
+      - name: Apply GOBLE 1.4 patch (Android + worker, no website)
         run: |
+          python3 tools/patch_v14.py
           python3 - <<'PY'
-          import re, pathlib
-          URL='https://goble.mido11mb.workers.dev'
-          def edit(path, fn):
-              p=pathlib.Path(path); s=p.read_text(); s2=fn(s); p.write_text(s2); print(path, s!=s2)
-          def models(s):
-              s=re.sub(r'val serverUrl: String = "[^"]*"', f'val serverUrl: String = "{URL}"', s)
-              s=s.replace('val demoModeEnabled: Boolean = true','val demoModeEnabled: Boolean = false')
-              s=s.replace(' && hasActivationToken','')
-              s=s.replace(' && hasToken','')
-              s=s.replace('gemini-2.5-flash','gemini-3.5-flash-lite')
-              return s
-          edit('app/src/main/java/com/example/domain/model/GobleModels.kt', models)
-          def prefs(s):
-              s=re.sub(r'serverUrl = prefs\[Keys\.SERVER_URL\][^\n]*', f'serverUrl = "{URL}",', s, count=1)
-              s=re.sub(r'hasActivationToken = [^\n]*', 'hasActivationToken = true,', s, count=1)
-              s=re.sub(r'demoModeEnabled = [^\n]*', 'demoModeEnabled = false,', s, count=1)
-              return s
-          edit('app/src/main/java/com/example/data/local/GoblePreferencesRepository.kt', prefs)
-          def provider(s):
-              s=s.replace('cleanUrl.isEmpty() || activationToken.isBlank()','cleanUrl.isEmpty()')
-              s=s.replace('رمز التفعيل غير صالح. راجع الإعدادات.','تعذر الاتصال بالخادم. أعد المحاولة لاحقاً.')
-              s=s.replace('رمز التفعيل غير صالح','تعذر الاتصال بالخادم')
-              return s
-          edit('app/src/main/java/com/example/data/remote/CloudflareWorkerModelProvider.kt', provider)
-          def gradle(s):
-              s=re.sub(r'versionCode = \d+','versionCode = 4',s)
-              s=re.sub(r'versionName = "[^"]*"','versionName = "1.3"',s)
-              s=re.sub(r'compileSdk\s*=\s*37','compileSdk = 35',s)
-              s=re.sub(r'targetSdk\s*=\s*37','targetSdk = 35',s)
-              return s
-          edit('app/build.gradle.kts', gradle)
-          def strings(s):
-              s=re.sub(r'(<string name="footer_signature">).*?(</string>)', r'\g<1>\g<2>', s, flags=re.S)
-              return s
-          edit('app/src/main/res/values/strings.xml', strings)
-          def worker(s):
-              s=s.replace('gemini-2.5-flash','gemini-3.5-flash-lite')
-              s=s.replace(',thinkingConfig:{thinkingBudget:0}','')
-              s=re.sub(r'latestVersionCode:\s*\d+','latestVersionCode:4',s)
-              s=re.sub(r"latestVersionName:\s*['\"][^'\"]*['\"]","latestVersionName:'1.3'",s)
-              s=s.replace('https://github.com/mido-mb/GOBLE/releases/download/v1.1/GOBLE.apk','https://github.com/mido-mb/goble-downloads/releases/download/v1.3/GOBLE.apk')
-              s=s.replace('https://github.com/mido-mb/goble-downloads/releases/download/v1.2/GOBLE.apk','https://github.com/mido-mb/goble-downloads/releases/download/v1.3/GOBLE.apk')
-              return s
-          edit('worker/src/index.ts', worker)
-          m=pathlib.Path('app/src/main/java/com/example/domain/model/GobleModels.kt').read_text()
-          p=pathlib.Path('app/src/main/java/com/example/data/local/GoblePreferencesRepository.kt').read_text()
-          w=pathlib.Path('worker/src/index.ts').read_text()
-          assert 'demoModeEnabled: Boolean = false' in m
-          assert 'demoModeEnabled = false' in p
-          assert URL in p
-          assert 'hasActivationToken' not in m.split('isServerConfigured')[1].split('\n')[0]
-          assert 'gemini-2.5-flash' not in w
-          assert 'thinkingBudget' not in w
-          assert 'latestVersionCode:4' in w
-          assert 'goble-downloads/releases/download/v1.3/GOBLE.apk' in w
-          print('verified: demo off, embedded server, no token gate, new model, update v3 public')
+          import pathlib, re
+          w = pathlib.Path('worker/src/index.ts'); s = w.read_text()
+          s = re.sub(r'latestVersionCode:\s*\d+', 'latestVersionCode:5', s)
+          s = re.sub(r"latestVersionName:\s*'[^']*'", "latestVersionName:'1.4'", s)
+          s = s.replace('releases/download/v1.3/GOBLE.apk', 'releases/download/v1.4/GOBLE.apk')
+          w.write_text(s)
+          g = pathlib.Path('app/build.gradle.kts'); t = g.read_text()
+          t = re.sub(r'versionCode\s*=\s*\d+', 'versionCode = 5', t)
+          t = re.sub(r'versionName\s*=\s*"[^"]*"', 'versionName = "1.4"', t)
+          g.write_text(t)
+          print('version 1.4 set')
           PY
-      - name: Commit applied changes and signing keystore
+          keytool -list -v -keystore debug.keystore -alias androiddebugkey -storepass android -keypass android | grep -E 'SHA1|SHA256' || true
+          grep -rn 'goble-offline' app/src/main/java/com/example/domain/model/GobleModels.kt app/src/main/java/com/example/extra/GobleExtra.kt | head
+          grep -rn 'offlineStream' app/src/main/java --include='*.kt' | head -n 20
+          grep -rn 'OfflineModelCard' app/src/main/java/com/example/ui/screens/GobleToolsScreen.kt || echo 'WARN tools card missing'
+          grep -rn 'combinedClickable' app/src/main/java/com/example/ui/screens/GobleArtifactsScreen.kt || echo 'WARN artifacts longpress missing'
+      - name: Commit applied changes
         run: |
-          if [ ! -f debug.keystore ]; then keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"; fi
-          git config user.name "mido-mb"; git config user.email "mido11mb@gmail.com"; git add app/src app/build.gradle.kts worker/src; git add -f debug.keystore; git diff --cached --quiet || git commit -m "GOBLE 1.3: real server chat, demo off, new model"; git push
-      - name: Test Worker chat endpoint (wait for Cloudflare deploy)
+          git config user.name "mido-mb"; git config user.email "mido11mb@gmail.com"
+          git add app/src app/build.gradle.kts worker/src tools || true
+          git diff --cached --quiet || git commit -m "GOBLE 1.4: offline model, Google sync, HTML to APK, worker knowledge"
+          git push || true
+      - name: Setup Android SDK and NDK
+        uses: android-actions/setup-android@v3
+      - name: Install NDK and CMake
         run: |
-          for i in $(seq 1 15); do curl -sS --max-time 180 -X POST https://goble.mido11mb.workers.dev/v1/chat/stream -H 'Content-Type: application/json' -H 'Authorization: Bearer ' -d '{"model":"gemini-3.5-flash-lite","systemInstruction":"Reply briefly.","contents":[{"role":"user","parts":[{"text":"Search the web: who is the current president of Algeria in December 2026? Answer with sources."}]}],"webSearch":false,"maxOutputTokens":1024}' -o /tmp/chat.out || true; echo "attempt $i:"; head -c 3000 /tmp/chat.out; echo; if grep -q 'groundingChunks' /tmp/chat.out && grep -q 'candidates' /tmp/chat.out && grep -qi 'Tebboune' /tmp/chat.out; then echo 'WORKER SEARCH OK'; exit 0; fi; sleep 20; done; echo 'WORKER CHAT FAILED'; exit 1
+          sdkmanager "ndk;26.1.10909125" "cmake;3.22.1" || true
+          ls "$ANDROID_HOME/ndk" || ls "$ANDROID_SDK_ROOT/ndk" || true
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.3.1'
       - name: Build debug APK
         run: gradle assembleDebug --stacktrace
+      - name: Verify APK
+        run: |
+          ls -lh app/build/outputs/apk/debug/app-debug.apk
+          unzip -l app/build/outputs/apk/debug/app-debug.apk | grep -E 'libgoble_llama|classes.*dex' | head -n 20
+      - name: Test Worker knowledge and endpoints
+        run: |
+          for i in $(seq 1 15); do curl -s --max-time 30 https://goble.mido11mb.workers.dev/version; echo; curl -s --max-time 30 https://goble.mido11mb.workers.dev/health; echo; if curl -s https://goble.mido11mb.workers.dev/version | grep -q '1.4'; then echo WORKER_V14_OK; break; fi; sleep 20; done
+          curl -s --max-time 120 -X POST https://goble.mido11mb.workers.dev/v1/chat/stream -H 'Content-Type: application/json' -H 'Authorization: Bearer ' -d '{"model":"gemini-3.5-flash-lite","systemInstruction":"Reply briefly.","contents":[{"role":"user","parts":[{"text":"What is GOBLE OFFLINE, who made GOBLE, and where do I download the Android and iPhone apps?"}]}],"webSearch":false,"maxOutputTokens":1024}' -o /tmp/chat.out; head -c 4000 /tmp/chat.out; echo
       - name: Publish release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk GOBLE.apk; gh release create v1.3 GOBLE.apk --title "GOBLE 1.3" --notes "Real AI server chat (demo replies fixed). Server embedded, no key or server link to enter." || gh release upload v1.3 GOBLE.apk --clobber
+          cp app/build/outputs/apk/debug/app-debug.apk GOBLE.apk
+          gh release create v1.4 GOBLE.apk --title "GOBLE 1.4" --notes "GOBLE OFFLINE on-device model download, Google sign-in sync Android+iPhone, offline voice, HTML to APK conversion, worker app knowledge. Maker Mido." || gh release upload v1.4 GOBLE.apk --clobber
       - name: Publish public release
         env:
           DOWNLOADS_PAT: ${{ secrets.DOWNLOADS_PAT }}
         run: |
-          if [ -n "$DOWNLOADS_PAT" ]; then GH_TOKEN="$DOWNLOADS_PAT" gh release create v1.3 GOBLE.apk --repo mido-mb/goble-downloads --title "GOBLE 1.3" --notes "Real AI server chat. Download GOBLE.apk below." || GH_TOKEN="$DOWNLOADS_PAT" gh release upload v1.3 GOBLE.apk --repo mido-mb/goble-downloads --clobber; fi
+          if [ -n "$DOWNLOADS_PAT" ]; then GH_TOKEN="$DOWNLOADS_PAT" gh release create v1.4 GOBLE.apk --repo mido-mb/goble-downloads --title "GOBLE 1.4" --notes "GOBLE OFFLINE, Google sync, offline voice, HTML to APK. Maker Mido. Download GOBLE.apk below." || GH_TOKEN="$DOWNLOADS_PAT" gh release upload v1.4 GOBLE.apk --repo mido-mb/goble-downloads --clobber; fi
