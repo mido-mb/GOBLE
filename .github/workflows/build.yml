@@ -48,10 +48,10 @@ jobs:
           git diff --cached --quiet || git commit -m "GOBLE 1.4: offline model, Google sync, HTML to APK, worker knowledge"
           git push || true
       - name: Setup Android SDK and NDK
-        uses: android-actions/setup-android@v3
+        run: echo using preinstalled Android SDK $ANDROID_HOME
       - name: Install NDK and CMake
         run: |
-          sdkmanager "ndk;26.1.10909125" "cmake;3.22.1" || true
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;26.1.10909125" "cmake;3.22.1" || true
           ls "$ANDROID_HOME/ndk" || ls "$ANDROID_SDK_ROOT/ndk" || true
       - uses: gradle/actions/setup-gradle@v4
         with:
