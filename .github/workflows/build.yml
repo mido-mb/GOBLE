@@ -1,5 +1,7 @@
 name: Build GOBLE APK
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: write
@@ -55,10 +57,10 @@ jobs:
           def worker(s):
               s=s.replace('gemini-2.5-flash','gemini-3.5-flash-lite')
               s=s.replace(',thinkingConfig:{thinkingBudget:0}','')
-              s=re.sub(r'latestVersionCode:\s*\d+','latestVersionCode:3',s)
+              s=re.sub(r'latestVersionCode:\s*\d+','latestVersionCode:4',s)
               s=re.sub(r"latestVersionName:\s*['\"][^'\"]*['\"]","latestVersionName:'1.3'",s)
               s=s.replace('https://github.com/mido-mb/GOBLE/releases/download/v1.1/GOBLE.apk','https://github.com/mido-mb/goble-downloads/releases/download/v1.3/GOBLE.apk')
-              s=s.replace('https://github.com/mido-mb/GOBLE/releases/download/v1.3/GOBLE.apk','https://github.com/mido-mb/goble-downloads/releases/download/v1.3/GOBLE.apk')
+              s=s.replace('https://github.com/mido-mb/GOBLE/releases/download/v1.2/GOBLE.apk','https://github.com/mido-mb/goble-downloads/releases/download/v1.3/GOBLE.apk')
               return s
           edit('worker/src/index.ts', worker)
           m=pathlib.Path('app/src/main/java/com/example/domain/model/GobleModels.kt').read_text()
@@ -70,7 +72,7 @@ jobs:
           assert 'hasActivationToken' not in m.split('isServerConfigured')[1].split('\n')[0]
           assert 'gemini-2.5-flash' not in w
           assert 'thinkingBudget' not in w
-          assert 'latestVersionCode:3' in w
+          assert 'latestVersionCode:4' in w
           assert 'goble-downloads/releases/download/v1.3/GOBLE.apk' in w
           print('verified: demo off, embedded server, no token gate, new model, update v3 public')
           PY
