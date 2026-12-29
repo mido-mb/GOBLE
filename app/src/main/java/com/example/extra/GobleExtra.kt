@@ -121,9 +121,9 @@ fun offlineStream(history: List<ChatTurn>): Flow<StreamEvent> = callbackFlow {
     val job = launch(Dispatchers.IO) {
         try {
             val err = LlamaBridge.nativeGenerate(file.absolutePath, sb.toString(), TokenCallback { t -> trySend(StreamEvent.Delta(t)) })
-            if (err.isNotEmpty()) trySend(StreamEvent.Delta("\n[" + err + "]")))
-        } catch (e: Exception) { trySend(StreamEvent.Delta("\nخطأ في التشغيل دون اتصال: " + e.message))) }
-        trySend(StreamEvent.Completed); close()
+            if (err.isNotEmpty()) trySend(StreamEvent.Delta("\n[" + err + "]"))
+        } catch (e: Exception) { trySend(StreamEvent.Delta("\nخطأ في التشغيل دون اتصال: " + e.message)) }
+        trySend(StreamEvent.Completed("")); close()
     }
     awaitClose { try { LlamaBridge.nativeStop() } catch (e: Throwable) {}; job.cancel() }
 }
