@@ -366,18 +366,6 @@ struct ContentView: View {
                     Spacer()
                     Menu {
                         Button {
-                            let url = docsURL().appendingPathComponent("goble-chat.md")
-                            try? engine.markdownExport().write(to: url, atomically: true, encoding: .utf8)
-                            shareItems = [url]
-                        } label: { Label("تصدير Markdown", systemImage: "doc.text") }
-                        Button {
-                            if let data = makePDF(engine.markdownExport()) {
-                                let url = docsURL().appendingPathComponent("goble-chat.pdf")
-                                try? data.write(to: url)
-                                shareItems = [url]
-                            }
-                        } label: { Label("تصدير PDF", systemImage: "doc.richtext") }
-                        Button {
                             shareItems = [engine.markdownExport()]
                         } label: { Label("مشاركة", systemImage: "square.and.arrow.up") }
                     } label: {
