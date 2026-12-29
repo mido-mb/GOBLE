@@ -236,3 +236,28 @@ def worker_fn(s):
     return s
 patch('worker/src/index.ts', worker_fn)
 print('patch_v14 done')
+
+# --- v1.4 fix pass ---
+def fix_extra(s):
+    s = s.replace('__GOOGLE_WEB_CLIENT_ID__', '623451271808-up9ai6581u51hjsgtl18onck6pe9bna4.apps.googleusercontent.com')
+    s = s.replace('trySend(StreamEvent.Text("\\n[" + err + "]")', 'trySend(StreamEvent.Text("\\n[" + err + "]"))')
+    s = s.replace('trySend(StreamEvent.Text("\\nخطأ في التشغيل دون اتصال: " + e.message)', 'trySend(StreamEvent.Text("\\nخطأ في التشغيل دون اتصال: " + e.message))')
+    return s
+patch('app/src/main/java/com/example/extra/GobleExtra.kt', fix_extra)
+def fix_gradle(s):
+    if 'implementation("androidx.credentials:credentials:' not in s:
+        s = s.replace('dependencies {', 'dependencies {\n    implementation("androidx.credentials:credentials:1.3.0")\n    implementation("androidx.credentials:credentials-play-services-auth:1.3.0")\n    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")', 1)
+    return s
+patch('app/build.gradle.kts', fix_gradle)
+repo2 = find_file('offlineStream(history)')
+print('offline repo file', repo2)
+if repo2:
+    def fix_repo(s):
+        return s.replace('if (model == "goble-offline") return offlineStream(history)', 'if (model == "goble-offline") { offlineStream(history).collect { emit(it) }; return@flow }')
+    patch(repo2, fix_repo)
+def fix_worker_ids(s):
+    s = s.replace('__GOOGLE_WEB_CLIENT_ID__', '623451271808-up9ai6581u51hjsgtl18onck6pe9bna4.apps.googleusercontent.com')
+    s = s.replace('__GOOGLE_IOS_CLIENT_ID__', '623451271808-f8sr4d1apjdfdu1v4mpvvn0sk4br8926.apps.googleusercontent.com')
+    return s
+patch('worker/src/index.ts', fix_worker_ids)
+print('fix pass done')
