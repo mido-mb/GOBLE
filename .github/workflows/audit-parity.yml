@@ -1,0 +1,84 @@
+name: Audit parity
+on: {workflow_dispatch: {}}
+permissions: {contents: write}
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Audit Android vs web vs iOS
+        run: |
+          python3 - <<'PY'
+          import os,re,hashlib,urllib.request,difflib,collections,pathlib
+          def read(p):
+              return pathlib.Path(p).read_text(errors='ignore') if os.path.exists(p) else ''
+          def fetch(u):
+              try:
+                  with urllib.request.urlopen(u,timeout=30) as r: return r.read().decode(errors='ignore')
+              except Exception as e: return f'FETCH_ERROR {e}'
+          android=''
+          afiles=[]
+          for root,_,fs in os.walk('app/src/main/java'):
+              for f in fs:
+                  if f.endswith('.kt'):
+                      p=os.path.join(root,f); afiles.append(p); android+=read(p)+'\n'
+          web=read('web/index.html'); ios=read('ios/GOBLE/ContentView.swift')
+          out=[]; A=out.append
+          A('# PARITY AUDIT')
+          for n,t in [('android',android),('web',web),('ios',ios)]:
+              A(f'{n} chars={len(t)} lines={t.count(chr(10))} sha={hashlib.sha256(t.encode()).hexdigest()[:12]}')
+          A('android files: '+', '.join(f'{p}:{len(read(p))}' for p in afiles))
+          spec='''صباح الخير|بماذا يمكنني مساعدتك الآن؟|اشرح مفهوماً|اكتب كوداً|قارن بخطة|لخّص نصاً|اسأل GOBLE|اختر النموذج|GOBLE سريع|GOBLE متعمق|GOBLE خفيف|صورة|فيديو|ملف PDF|محادثة جديدة|الرئيسية|المخرجات|المشاريع|المساعدون|الذاكرة|المحفوظات|الأدوات|لا توجد محادثات محفوظة بعد|الإعدادات|معرض المخرجات|الكل|كود|HTML|مستند|Kotlin|0 ملف|مشروع جاهز|لا توجد مشاريع بعد|استوديو المساعدين|لا يوجد مساعدون مخصصون|لوحة الذاكرة|دفتر الاقتباسات|أدوات متقدمة|محادثة صوتية مباشرة|وضع الدراسة|البحث المعمق|التذكيرات المحلية|تحليل CSV|المترجم|mido|تلقائي|فاتح|داكن|أسود AMOLED|مختصر|متوازن|مفصل|100%|كاملة|مخففة|بلا|CONFIGURED_IDLE|v1.3|أنت تستخدم أحدث إصدار|تحميل أندرويد|تحميل آيفون|استخدام أونلاين'''.split('|')
+          A('\n## SPEC presence A/W/I')
+          for s in spec: A(f"{int(s in android)}/{int(s in web)}/{int(s in ios)} {s}")
+          # Arabic quoted strings in Android
+          strs=[]
+          for m in re.findall(r'"([^"\n]{2,120})"',android):
+              if re.search(r'[\u0600-\u06FF]',m) and '$' not in m and m not in strs: strs.append(m)
+          A(f'\n## Android Arabic strings total={len(strs)} missingWeb={sum(s not in web for s in strs)} missingIOS={sum(s not in ios for s in strs)}')
+          A('### Missing in WEB')
+          for s in strs:
+              if s not in web: A('- '+s)
+          A('### Missing in IOS')
+          for s in strs:
+              if s not in ios: A('- '+s)
+          # extra Arabic in web/ios not android (first 250)
+          for label,t in [('WEB',web),('IOS',ios)]:
+              xs=[]
+              for m in re.findall(r'[>"\']([^<>"\'\n]{2,100})[<"\']',t):
+                  m=m.strip()
+                  if re.search(r'[\u0600-\u06FF]',m) and m not in android and m not in xs: xs.append(m)
+              A(f'\n## Extra Arabic in {label} total={len(xs)}')
+              for s in xs[:250]: A('- '+s)
+          # colors
+          def colors(t):
+              c=collections.Counter(x.upper() for x in re.findall(r'#(?:[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})\b|0xFF[0-9A-Fa-f]{6}',t))
+              return ', '.join(f'{k}:{v}' for k,v in c.most_common(60))
+          A('\n## COLORS android: '+colors(android))
+          A('## COLORS web: '+colors(web))
+          A('## COLORS ios: '+colors(ios))
+          # copies
+          copies={'GOBLE-web':web,
+           'downloads-index':fetch('https://raw.githubusercontent.com/mido-mb/goble-downloads/main/index.html'),
+           'githubio-index':fetch('https://raw.githubusercontent.com/mido-mb/mido-mb.github.io/main/index.html'),
+           'githubio-goble':fetch('https://raw.githubusercontent.com/mido-mb/mido-mb.github.io/main/goble/index.html'),
+           'downloads-ios':fetch('https://raw.githubusercontent.com/mido-mb/goble-downloads/main/ios/GOBLE/ContentView.swift')}
+          A('\n## COPIES')
+          for n,t in copies.items(): A(f"{n} chars={len(t)} sha={hashlib.sha256(t.encode()).hexdigest()[:12]}")
+          for n in ['downloads-index','githubio-index','githubio-goble']:
+              d=list(difflib.unified_diff(web.splitlines(),copies[n].splitlines(),lineterm='',n=0))
+              A(f'\n### DIFF web vs {n} lines={len(d)}')
+              for line in d[:220]: A(line[:300])
+          d=list(difflib.unified_diff(ios.splitlines(),copies['downloads-ios'].splitlines(),lineterm='',n=0))
+          A(f'\n### DIFF ios vs downloads-ios lines={len(d)}')
+          for line in d[:220]: A(line[:300])
+          for n,t in copies.items():
+              A(f"ORDER {n} android={t.find('تحميل أندرويد')} iphone={t.find('تحميل آيفون')} online={t.find('استخدام أونلاين')} gate={t.find('gate')}")
+          pathlib.Path('PARITY_AUDIT.md').write_text('\n'.join(out))
+          print('\n'.join(out[:80]))
+          PY
+      - name: Commit audit
+        run: |
+          git config user.name 'mido-mb'; git config user.email 'mido-mb@users.noreply.github.com'
+          git add PARITY_AUDIT.md; git diff --cached --quiet || git commit -m 'docs: parity audit report [skip ci]'
+          git push
