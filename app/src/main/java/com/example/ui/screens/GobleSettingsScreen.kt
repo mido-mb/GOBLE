@@ -94,6 +94,7 @@ import java.util.Locale
 @Composable
 fun GobleSettingsScreen(
     preferences: GoblePreferences,
+    onSetBackgrounds: (String, String, Boolean) -> Unit = { _, _, _ -> },
     serverStatus: ServerStatus,
     serverStatusMessage: String?,
     onSaveServerConfig: (url: String, tokenInput: String?, modelName: String) -> Unit,
