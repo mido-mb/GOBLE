@@ -335,3 +335,16 @@ def fix6_art(s):
     return s
 patch('app/src/main/java/com/example/ui/screens/GobleArtifactsScreen.kt', fix6_art)
 print('fix6 done')
+
+# --- fix7 offlineReady + dialog param + dup import ---
+def fix7_sheets(s):
+    if 'val offlineReady' not in s:
+        s = s.replace('AVAILABLE_MODEL_OPTIONS.forEach { option ->', 'val offlineReady = OfflineModelManager.isReady(androidx.compose.ui.platform.LocalContext.current)\n            AVAILABLE_MODEL_OPTIONS.forEach { option ->', 1)
+    return s
+patch('app/src/main/java/com/example/ui/components/GobleSheetsAndStates.kt', fix7_sheets)
+def fix7_art(s):
+    s = s.replace('import androidx.compose.material3.TextButton\nimport androidx.compose.foundation.ExperimentalFoundationApi', 'import androidx.compose.material3.TextButton', 1)
+    s = s.replace('ConvertToApkDialog(title = art.title', 'ConvertToApkDialog(name = art.title', 1)
+    return s
+patch('app/src/main/java/com/example/ui/screens/GobleArtifactsScreen.kt', fix7_art)
+print('fix7 done')
