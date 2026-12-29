@@ -348,3 +348,9 @@ def fix7_art(s):
     return s
 patch('app/src/main/java/com/example/ui/screens/GobleArtifactsScreen.kt', fix7_art)
 print('fix7 done')
+
+# --- fix8 isReady() no arg ---
+def fix8_sheets(s):
+    return s.replace('OfflineModelManager.isReady(androidx.compose.ui.platform.LocalContext.current)', 'OfflineModelManager.isReady()')
+patch('app/src/main/java/com/example/ui/components/GobleSheetsAndStates.kt', fix8_sheets)
+print('fix8 done')
