@@ -100,7 +100,9 @@ fun GobleHomeScreen(
         baseGreeting
     }
 
-    Column(modifier = modifier.fillMaxSize()) {
+    Box(modifier = modifier.fillMaxSize()) {
+        GobleMediaBackground(uriString = preferences.homeBackgroundUri, isVideo = true)
+        Column(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
             state = listState,
             modifier = Modifier
@@ -165,20 +167,6 @@ fun GobleHomeScreen(
                         }
                     }
 
-                    if (preferences.remainingQuota != null && !preferences.demoModeEnabled) {
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = tokens.surfaceAlt,
-                            border = BorderStroke(1.dp, tokens.border),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.settings_remaining_quota, preferences.remainingQuota),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = tokens.textSecondary,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                            )
-                        }
-                    }
                 }
             }
 
@@ -245,6 +233,7 @@ fun GobleHomeScreen(
             onSend = onSend,
             onStop = {},
         )
+    }
     }
 }
 
