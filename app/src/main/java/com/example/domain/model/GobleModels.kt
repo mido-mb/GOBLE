@@ -164,6 +164,9 @@ data class GoblePreferences(
     val motionMode: MotionMode = MotionMode.FULL,
     val ambientEffectsEnabled: Boolean = true,
     val soundEffectsEnabled: Boolean = false,
+    val homeBackgroundUri: String = "",
+    val chatBackgroundUri: String = "",
+    val chatBackgroundIsVideo: Boolean = false,
 ) {
     val isServerConfigured: Boolean
         get() = serverUrl.trim().isNotEmpty()
