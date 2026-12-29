@@ -1,5 +1,8 @@
 package com.example.ui.components
 
+import com.example.extra.OfflineModelManager
+import androidx.compose.ui.draw.alpha
+
 import androidx.compose.animation.core.EaseInOutSine
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -196,10 +199,11 @@ fun ModelSelectorBottomSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(16.dp))
-                        .clickable {
-                            onSelectModel(option.id)
-                            onDismiss()
-                        },
+                        .alpha(if (option.id == "goble-offline" && !offlineReady) 0.45f else 1f)
+                            .clickable(enabled = !(option.id == "goble-offline" && !offlineReady)) {
+                                onSelectModel(option.id)
+                                onDismiss()
+                            },
                 ) {
                     Row(
                         modifier = Modifier.padding(16.dp),
@@ -214,7 +218,7 @@ fun ModelSelectorBottomSheet(
                                 color = tokens.textPrimary,
                             )
                             Text(
-                                text = option.descAr,
+                                text = if (option.id == "goble-offline" && !offlineReady) "حمّل النموذج من الأدوات أولاً" else option.descAr,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = tokens.textSecondary,
                             )

@@ -1,4 +1,8 @@
 package com.example.ui.screens
+
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.ExperimentalFoundationApi
 import com.example.extra.ConvertToApkDialog
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -86,7 +90,7 @@ import com.example.ui.theme.LocalGobleMotion
 import com.example.ui.theme.gobleFloating
 import com.example.ui.theme.goblePressScale
 
-@OptIn(ExperimentalSharedTransitionApi::class)
+@OptIn(ExperimentalSharedTransitionApi::class, ExperimentalFoundationApi::class)
 @Composable
 fun GobleArtifactsScreen(
     artifacts: List<ArtifactEntity>,
@@ -100,6 +104,14 @@ fun GobleArtifactsScreen(
         artifacts.groupBy { it.groupId }.mapValues { (_, list) -> list.sortedByDescending { it.version } }
     }
     var selectedGroupId by remember { mutableStateOf<String?>(null) }
+    var convertMenuArtifact by remember { mutableStateOf<ArtifactEntity?>(null) }
+    var convertArtifact by remember { mutableStateOf<ArtifactEntity?>(null) }
+    convertMenuArtifact?.let { art ->
+        AlertDialog(onDismissRequest = { convertMenuArtifact = null }, title = { Text(art.title) }, text = { Text("اختر إجراءً لهذا الملف") }, confirmButton = { TextButton(onClick = { convertMenuArtifact = null; convertArtifact = art }) { Text("تحويل إلى APK") } }, dismissButton = { TextButton(onClick = { convertMenuArtifact = null }) { Text("إلغاء") } })
+    }
+    convertArtifact?.let { art ->
+        com.example.extra.ConvertToApkDialog(title = art.title, html = art.content, onDismiss = { convertArtifact = null })
+    }
     val motion = LocalGobleMotion.current
 
     SharedTransitionLayout(modifier = modifier.fillMaxSize()) {
@@ -266,7 +278,7 @@ fun GobleArtifactsScreen(
                                             )
                                             .goblePressScale()
                                             .clip(RoundedCornerShape(18.dp))
-                                            .clickable { selectedGroupId = gid },
+                                            .combinedClickable(onClick = { selectedGroupId = gid }, onLongClick = { if (latest.kind == ArtifactKind.HTML.id) convertMenuArtifact = latest }),
                                     ) {
                                         Column {
                                             // Studio window top strip
