@@ -1,4 +1,6 @@
 package com.example
+import com.example.extra.OfflineModelManager
+import com.example.extra.GoogleSync
 
 import android.content.Intent
 import android.net.Uri
@@ -58,6 +60,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        OfflineModelManager.init(this)
+        GoogleSync.restore(this)
         appContainer = GobleAppContainer(applicationContext)
         enableEdgeToEdge()
 

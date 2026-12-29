@@ -1,4 +1,7 @@
 package com.example.ui.screens
+import com.example.extra.ConvertToApkDialog
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 
 import android.annotation.SuppressLint
 import android.webkit.WebResourceRequest

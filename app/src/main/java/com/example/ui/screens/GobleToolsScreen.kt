@@ -1,4 +1,6 @@
 package com.example.ui.screens
+import com.example.extra.OfflineModelCard
+import com.example.extra.GoogleAccountCard
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -110,7 +112,9 @@ fun GobleToolsScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        item {
+        item { OfflineModelCard() }
+            item { GoogleAccountCard() }
+            item {
             val tokens = LocalGobleColors.current
             Column(
                 modifier = Modifier

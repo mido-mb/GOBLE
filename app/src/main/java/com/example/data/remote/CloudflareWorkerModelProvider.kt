@@ -1,4 +1,5 @@
 package com.example.data.remote
+import com.example.extra.offlineStream
 
 import com.example.domain.model.AppUpdateInfo
 import com.example.domain.model.ServerStatus
@@ -158,6 +159,7 @@ class CloudflareWorkerModelProvider : ModelProvider {
         webSearch: Boolean,
         maxOutputTokens: Int,
     ): Flow<StreamEvent> = callbackFlow {
+        if (model == "goble-offline") return offlineStream(history)
         val cleanUrl = serverUrl.trim().trimEnd('/')
         if (cleanUrl.isEmpty()) {
             trySend(StreamEvent.Failed("الخادم لم يُجهّز بعد", serverNotConfigured = true))

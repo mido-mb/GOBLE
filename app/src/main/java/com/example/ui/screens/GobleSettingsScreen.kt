@@ -1,4 +1,6 @@
 package com.example.ui.screens
+import com.example.extra.OfflineModelCard
+import com.example.extra.GoogleAccountCard
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -146,7 +148,9 @@ fun GobleSettingsScreen(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         // Section 0: Live Mini-Chat Preview updating instantaneously
-        item {
+        item { GoogleAccountCard() }
+            item { OfflineModelCard() }
+            item {
             LiveMiniChatPreview(
                 preferences = preferences,
                 modifier = Modifier.gobleEnter(key = "settings_preview"),

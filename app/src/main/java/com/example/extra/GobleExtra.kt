@@ -17,7 +17,8 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import com.example.data.local.GoblePreferencesRepository
-import com.example.domain.model.ChatMessage
+import com.example.domain.provider.ChatTurn
+import com.example.domain.provider.StreamEvent
 import com.example.domain.model.MotionMode
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
@@ -106,22 +107,22 @@ object LlamaBridge {
     external fun nativeStop()
 }
 
-fun offlineStream(history: List<ChatMessage>): Flow<String> = callbackFlow {
+fun offlineStream(history: List<ChatTurn>): Flow<StreamEvent> = callbackFlow {
     val file = OfflineModelManager.modelFile
-    if (file == null || !file.exists()) { trySend("نموذج GOBLE OFFLINE غير منزّل بعد. نزّله من قسم الميزات/الأدوات أولًا."); close(); return@callbackFlow }
-    if (!LlamaBridge.loaded) { trySend("محرك التشغيل دون اتصال غير متاح على هذا الجهاز (يلزم معالج 64-bit)."); close(); return@callbackFlow }
+    if (file == null || !file.exists()) { trySend(StreamEvent.Text("نموذج GOBLE OFFLINE غير منزّل بعد. نزّله من قسم الميزات/الأدوات أولًا.")); close(); return@callbackFlow }
+    if (!LlamaBridge.loaded) { trySend(StreamEvent.Text("محرك التشغيل دون اتصال غير متاح على هذا الجهاز (يلزم معالج 64-bit).")); close(); return@callbackFlow }
     val sb = StringBuilder()
     sb.append("<|im_start|>system\nأنت GOBLE OFFLINE، مساعد ذكاء اصطناعي يعمل على الجهاز دون إنترنت. صانعه Mido. أجب بلغة المستخدم، وبالعربية عند الكتابة بالعربية. كن مختصرًا ومفيدًا. حدودك: نموذج صغير (Qwen2.5 1.5B)، لا إنترنت ولا صور ولا بحث. للمهام الكبيرة اقترح نماذج GOBLE السحابية.<|im_end|>\n")
     history.takeLast(8).forEach { m ->
         val role = if (m.role == "user") "user" else "assistant"
-        sb.append("<|im_start|>").append(role).append("\n").append(m.content.take(3000)).append("<|im_end|>\n")
+        sb.append("<|im_start|>").append(role).append("\n").append(m.text.take(3000)).append("<|im_end|>\n")
     }
     sb.append("<|im_start|>assistant\n")
     val job = launch(Dispatchers.IO) {
         try {
-            val err = LlamaBridge.nativeGenerate(file.absolutePath, sb.toString(), TokenCallback { t -> trySend(t) })
-            if (err.isNotEmpty()) trySend("\n[" + err + "]")
-        } catch (e: Exception) { trySend("\nخطأ في التشغيل دون اتصال: " + e.message) }
+            val err = LlamaBridge.nativeGenerate(file.absolutePath, sb.toString(), TokenCallback { t -> trySend(StreamEvent.Text(t)) })
+            if (err.isNotEmpty()) trySend(StreamEvent.Text("\n[" + err + "]")
+        } catch (e: Exception) { trySend(StreamEvent.Text("\nخطأ في التشغيل دون اتصال: " + e.message) }
         close()
     }
     awaitClose { try { LlamaBridge.nativeStop() } catch (e: Throwable) {}; job.cancel() }
@@ -171,8 +172,8 @@ object GoogleSync {
         if (dbFile.exists()) {
             val db = SQLiteDatabase.openDatabase(dbFile.absolutePath, null, SQLiteDatabase.OPEN_READONLY)
             try {
-                db.rawQuery("SELECT id,title,createdAt,updatedAt FROM chat_sessions", null).use { c -> while (c.moveToNext()) sessions.put(JSONObject().put("id", c.getString(0)).put("title", c.getString(1)).put("createdAt", c.getLong(2)).put("updatedAt", c.getLong(3))) }
-                db.rawQuery("SELECT id,sessionId,role,content,createdAt FROM chat_messages", null).use { c -> while (c.moveToNext()) messages.put(JSONObject().put("id", c.getString(0)).put("sessionId", c.getString(1)).put("role", c.getString(2)).put("content", c.getString(3)).put("createdAt", c.getLong(4))) }
+                db.rawQuery("SELECT id,title,createdAt,updatedAt FROM sessions", null).use { c -> while (c.moveToNext()) sessions.put(JSONObject().put("id", c.getLong(0).toString()).put("title", c.getString(1)).put("createdAt", c.getLong(2)).put("updatedAt", c.getLong(3))) }
+                db.rawQuery("SELECT id,sessionId,role,content,createdAt FROM messages", null).use { c -> while (c.moveToNext()) messages.put(JSONObject().put("id", c.getLong(0).toString()).put("sessionId", c.getLong(1).toString()).put("role", c.getString(2)).put("content", c.getString(3)).put("createdAt", c.getLong(4))) }
             } finally { db.close() }
         }
         root.put("sessions", sessions); root.put("messages", messages)
@@ -187,9 +188,9 @@ object GoogleSync {
             try {
                 db.beginTransaction()
                 val sessions = root.optJSONArray("sessions") ?: JSONArray()
-                for (i in 0 until sessions.length()) { val s = sessions.getJSONObject(i); val v = ContentValues().apply { put("id", s.optString("id")); put("title", s.optString("title")); put("createdAt", s.optLong("createdAt")); put("updatedAt", s.optLong("updatedAt")) }; if (v.getAsString("id").isNotEmpty()) db.insertWithOnConflict("chat_sessions", null, v, SQLiteDatabase.CONFLICT_REPLACE) }
+                for (i in 0 until sessions.length()) { val s = sessions.getJSONObject(i); val v = ContentValues().apply { put("id", s.optString("id").toLongOrNull() ?: (s.optString("id").hashCode().toLong() and 0x7fffffffL)); put("title", s.optString("title")); put("createdAt", s.optLong("createdAt")); put("updatedAt", s.optLong("updatedAt")) }; if (true) db.insertWithOnConflict("sessions", null, v, SQLiteDatabase.CONFLICT_REPLACE) }
                 val messages = root.optJSONArray("messages") ?: JSONArray()
-                for (i in 0 until messages.length()) { val m = messages.getJSONObject(i); val v = ContentValues().apply { put("id", m.optString("id")); put("sessionId", m.optString("sessionId")); put("role", m.optString("role")); put("content", m.optString("content")); put("createdAt", m.optLong("createdAt")) }; if (v.getAsString("id").isNotEmpty()) db.insertWithOnConflict("chat_messages", null, v, SQLiteDatabase.CONFLICT_REPLACE) }
+                for (i in 0 until messages.length()) { val m = messages.getJSONObject(i); val v = ContentValues().apply { put("id", m.optString("id").toLongOrNull() ?: (m.optString("id").hashCode().toLong() and 0x7fffffffL)); put("sessionId", m.optString("sessionId").toLongOrNull() ?: (m.optString("sessionId").hashCode().toLong() and 0x7fffffffL)); put("role", m.optString("role")); put("content", m.optString("content")); put("createdAt", m.optLong("createdAt")) }; if (true) db.insertWithOnConflict("messages", null, v, SQLiteDatabase.CONFLICT_REPLACE) }
                 db.setTransactionSuccessful()
             } finally { try { db.endTransaction() } catch (e: Exception) {}; db.close() }
         }

@@ -1,4 +1,5 @@
 package com.example.ui.screens
+import com.example.extra.OfflineModelManager
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
