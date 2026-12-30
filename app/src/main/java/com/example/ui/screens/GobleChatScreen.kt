@@ -78,6 +78,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.example.R
 import com.example.data.local.MessageEntity
 import com.example.data.util.ExportHelper
@@ -188,9 +189,16 @@ fun GobleChatScreen(
         }
     }
 
+    val hasCustomBg = preferences.chatBackgroundUri.isNotBlank()
     Box(modifier = modifier.fillMaxSize()) {
-        GobleMediaBackground(uriString = preferences.chatBackgroundUri, isVideo = preferences.chatBackgroundIsVideo)
-        Column(modifier = Modifier.fillMaxSize()) {
+        if (hasCustomBg) {
+            GobleMediaBackground(
+                uriString = preferences.chatBackgroundUri,
+                isVideo = preferences.chatBackgroundIsVideo,
+                modifier = Modifier.matchParentSize().zIndex(-1f),
+            )
+        }
+        Column(modifier = Modifier.fillMaxSize().zIndex(1f)) {
         // Temporary chat pill
         AnimatedVisibility(visible = isTemporary) {
             Surface(
@@ -255,6 +263,7 @@ fun GobleChatScreen(
                         UserChatBubble(
                             message = msg,
                             fontScale = preferences.fontScale,
+                            hasCustomBg = hasCustomBg,
                             onEdit = {
                                 editingMsg = msg
                                 editDraft = msg.content
@@ -268,6 +277,7 @@ fun GobleChatScreen(
                         AssistantChatMessage(
                             message = msg,
                             fontScale = preferences.fontScale,
+                            hasCustomBg = hasCustomBg,
                             highlightQuery = inChatSearch,
                             isSpeaking = speakingMessageId == msg.id,
                             showActions = !(isLastAssistant && isGenerating),
@@ -315,6 +325,7 @@ fun GobleChatScreen(
                             StreamingAssistantMessage(
                                 partialText = generationState.partialText,
                                 fontScale = preferences.fontScale,
+                                hasCustomBg = hasCustomBg,
                                 onCopied = onCopied,
                                 modifier = Modifier.widthIn(max = 720.dp),
                             )
@@ -427,6 +438,7 @@ fun GobleChatScreen(
 private fun UserChatBubble(
     message: MessageEntity,
     fontScale: Float,
+    hasCustomBg: Boolean = false,
     onEdit: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -437,7 +449,8 @@ private fun UserChatBubble(
     ) {
         Surface(
             shape = RoundedCornerShape(20.dp),
-            color = tokens.surfaceAlt,
+            color = if (hasCustomBg) tokens.surfaceAlt.copy(alpha = 0.92f) else tokens.surfaceAlt,
+            border = if (hasCustomBg) BorderStroke(1.dp, tokens.border.copy(alpha = 0.65f)) else null,
             modifier = Modifier.fillMaxWidth(0.85f).widthIn(max = 540.dp),
         ) {
             Column(
@@ -463,18 +476,24 @@ private fun UserChatBubble(
                 )
             }
         }
-        IconButton(
-            onClick = onEdit,
-            modifier = Modifier
-                .goblePressScale()
-                .testTag("edit_user_msg"),
+        Surface(
+            shape = CircleShape,
+            color = if (hasCustomBg) tokens.surface.copy(alpha = 0.85f) else androidx.compose.ui.graphics.Color.Transparent,
+            modifier = if (hasCustomBg) Modifier.padding(top = 4.dp) else Modifier,
         ) {
-            Icon(
-                imageVector = Icons.Rounded.Edit,
-                contentDescription = stringResource(R.string.action_edit),
-                tint = tokens.textSecondary,
-                modifier = Modifier.size(16.dp),
-            )
+            IconButton(
+                onClick = onEdit,
+                modifier = Modifier
+                    .goblePressScale()
+                    .testTag("edit_user_msg"),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Edit,
+                    contentDescription = stringResource(R.string.action_edit),
+                    tint = tokens.textSecondary,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
         }
     }
 }
@@ -483,6 +502,7 @@ private fun UserChatBubble(
 private fun StreamingAssistantMessage(
     partialText: String,
     fontScale: Float,
+    hasCustomBg: Boolean = false,
     onCopied: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -499,45 +519,60 @@ private fun StreamingAssistantMessage(
         a
     } else 1f
 
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+    val inner: @Composable () -> Unit = {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (hasCustomBg) Modifier.padding(14.dp) else Modifier),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            GobleLogoMark(size = 18.dp)
-            Text(
-                text = stringResource(R.string.brand_name),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = tokens.textPrimary,
-            )
-            if (partialText.contains("[رد تجريبي]")) {
-                Surface(shape = RoundedCornerShape(8.dp), color = tokens.surfaceAlt) {
-                    Text(
-                        text = "رد تجريبي",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = tokens.textSecondary,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                    )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                GobleLogoMark(size = 18.dp)
+                Text(
+                    text = stringResource(R.string.brand_name),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = tokens.textPrimary,
+                )
+                if (partialText.contains("[رد تجريبي]")) {
+                    Surface(shape = RoundedCornerShape(8.dp), color = tokens.surfaceAlt) {
+                        Text(
+                            text = "رد تجريبي",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = tokens.textSecondary,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                        )
+                    }
                 }
             }
+            val cleanText = partialText.removePrefix("[رد تجريبي]").trimStart()
+            GobleMarkdownText(
+                markdown = cleanText,
+                fontScale = fontScale,
+                onCopied = onCopied,
+            )
+            Box(
+                modifier = Modifier
+                    .width(7.dp)
+                    .height(16.dp)
+                    .graphicsLayer { alpha = caretAlpha }
+                    .background(tokens.accent, RoundedCornerShape(2.dp)),
+            )
         }
-        val cleanText = partialText.removePrefix("[رد تجريبي]").trimStart()
-        GobleMarkdownText(
-            markdown = cleanText,
-            fontScale = fontScale,
-            onCopied = onCopied,
-        )
-        Box(
-            modifier = Modifier
-                .width(7.dp)
-                .height(16.dp)
-                .graphicsLayer { alpha = caretAlpha }
-                .background(tokens.accent, RoundedCornerShape(2.dp)),
-        )
+    }
+
+    if (hasCustomBg) {
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = tokens.surface.copy(alpha = 0.88f),
+            border = BorderStroke(1.dp, tokens.border.copy(alpha = 0.65f)),
+            modifier = modifier.fillMaxWidth(),
+        ) { inner() }
+    } else {
+        Box(modifier = modifier.fillMaxWidth()) { inner() }
     }
 }
 
@@ -545,6 +580,7 @@ private fun StreamingAssistantMessage(
 private fun AssistantChatMessage(
     message: MessageEntity,
     fontScale: Float,
+    hasCustomBg: Boolean = false,
     highlightQuery: String,
     isSpeaking: Boolean,
     showActions: Boolean,
@@ -576,11 +612,29 @@ private fun AssistantChatMessage(
     val isDemo = message.content.contains("[رد تجريبي]")
     val cleanContent = if (isDemo) message.content.removePrefix("[رد تجريبي]").trimStart() else message.content
 
-    // Bubble-less full-width GOBLE reply (max 720dp)
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
+    // Bubble-less on default theme; crisp translucent card backing over custom media so text & buttons always stay readable
+    val bodyWrapper: @Composable (@Composable () -> Unit) -> Unit = { content ->
+        if (hasCustomBg) {
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = tokens.surface.copy(alpha = 0.90f),
+                border = BorderStroke(1.dp, tokens.border.copy(alpha = 0.65f)),
+                modifier = modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) { content() }
+            }
+        } else {
+            Column(
+                modifier = modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) { content() }
+        }
+    }
+
+    bodyWrapper {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),

@@ -9,6 +9,7 @@ import android.view.Surface
 import android.view.TextureView
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,13 +19,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -35,28 +36,73 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import coil.compose.AsyncImage
 import com.example.domain.model.GoblePreferences
+import com.example.ui.theme.LocalGobleColors
 import kotlin.math.max
 
+/**
+ * Renders a user-selected photo or looping silent video strictly behind foreground UI.
+ * Uses hardware clipping + adaptive theme-aware gradient scrim so buttons, inputs,
+ * and text always remain crisp and never get covered by media bounds.
+ */
 @Composable
-fun GobleMediaBackground(uriString: String, isVideo: Boolean, modifier: Modifier = Modifier.fillMaxSize()) {
+fun GobleMediaBackground(
+    uriString: String,
+    isVideo: Boolean,
+    modifier: Modifier = Modifier.fillMaxSize(),
+) {
     if (uriString.isBlank()) return
-    Box(modifier = modifier) {
+    val tokens = LocalGobleColors.current
+    val baseColor = tokens.background
+    val topAlpha = if (tokens.isDark) 0.50f else 0.62f
+    val midAlpha = if (tokens.isDark) 0.30f else 0.44f
+    val bottomAlpha = if (tokens.isDark) 0.72f else 0.80f
+
+    val scrimBrush = remember(baseColor, topAlpha, midAlpha, bottomAlpha) {
+        Brush.verticalGradient(
+            colorStops = arrayOf(
+                0.0f to baseColor.copy(alpha = topAlpha),
+                0.35f to baseColor.copy(alpha = midAlpha),
+                0.70f to baseColor.copy(alpha = midAlpha * 1.15f),
+                1.0f to baseColor.copy(alpha = bottomAlpha),
+            ),
+        )
+    }
+
+    Box(
+        modifier = modifier
+            .zIndex(-1f)
+            .clipToBounds()
+            .graphicsLayer { clip = true },
+    ) {
         if (isVideo) {
             GobleVideoBackground(uriString)
         } else {
-            AsyncImage(model = Uri.parse(uriString), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            AsyncImage(
+                model = Uri.parse(uriString),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
         }
-        Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.38f)))
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(scrimBrush),
+        )
     }
 }
 
@@ -66,20 +112,32 @@ private fun GobleVideoBackground(uriString: String) {
     val lifecycleOwner = LocalLifecycleOwner.current
     val textureView = remember { TextureView(context) }
     var player by remember { mutableStateOf<MediaPlayer?>(null) }
+
     fun applyCenterCrop() {
         val mp = player ?: return
-        val viewWidth = textureView.width
-        val viewHeight = textureView.height
-        val videoWidth = mp.videoWidth
-        val videoHeight = mp.videoHeight
-        if (viewWidth <= 0 || viewHeight <= 0 || videoWidth <= 0 || videoHeight <= 0) return
-        val scaleX = videoWidth.toFloat() / viewWidth.toFloat()
-        val scaleY = videoHeight.toFloat() / viewHeight.toFloat()
-        val maxScale = max(scaleX, scaleY)
+        val viewWidth = textureView.width.toFloat()
+        val viewHeight = textureView.height.toFloat()
+        val videoWidth = mp.videoWidth.toFloat()
+        val videoHeight = mp.videoHeight.toFloat()
+        if (viewWidth <= 0f || viewHeight <= 0f || videoWidth <= 0f || videoHeight <= 0f) return
+        val videoAspect = videoWidth / videoHeight
+        val viewAspect = viewWidth / viewHeight
+        val sx: Float
+        val sy: Float
+        if (videoAspect > viewAspect) {
+            // Video is wider than container: expand X to maintain exact aspect ratio
+            sx = videoAspect / viewAspect
+            sy = 1f
+        } else {
+            // Video is taller than container: expand Y to maintain exact aspect ratio
+            sx = 1f
+            sy = viewAspect / videoAspect
+        }
         val matrix = Matrix()
-        matrix.setScale(maxScale / scaleX, maxScale / scaleY, viewWidth / 2f, viewHeight / 2f)
+        matrix.setScale(sx, sy, viewWidth / 2f, viewHeight / 2f)
         textureView.setTransform(matrix)
     }
+
     DisposableEffect(uriString) {
         val mp = MediaPlayer()
         player = mp
@@ -101,6 +159,7 @@ private fun GobleVideoBackground(uriString: String) {
             if (player === mp) player = null
         }
     }
+
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
@@ -112,9 +171,11 @@ private fun GobleVideoBackground(uriString: String) {
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
+
     AndroidView(
         factory = {
             textureView.apply {
+                addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> applyCenterCrop() }
                 surfaceTextureListener = object : TextureView.SurfaceTextureListener {
                     override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) {
                         try { player?.setSurface(Surface(surface)) } catch (_: Exception) {}
@@ -129,18 +190,26 @@ private fun GobleVideoBackground(uriString: String) {
                 }
             }
         },
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .clipToBounds(),
     )
 }
 
 @Composable
-fun GobleBackgroundSettingsCard(preferences: GoblePreferences, onSetBackgrounds: (String, String, Boolean) -> Unit) {
+fun GobleBackgroundSettingsCard(
+    preferences: GoblePreferences,
+    onSetBackgrounds: (String, String, Boolean) -> Unit,
+) {
     val context = LocalContext.current
     fun persist(uri: Uri) {
         try { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
     }
     val homeLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) { persist(uri); onSetBackgrounds(uri.toString(), preferences.chatBackgroundUri, preferences.chatBackgroundIsVideo) }
+        if (uri != null) {
+            persist(uri)
+            onSetBackgrounds(uri.toString(), preferences.chatBackgroundUri, preferences.chatBackgroundIsVideo)
+        }
     }
     val chatLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -149,41 +218,61 @@ fun GobleBackgroundSettingsCard(preferences: GoblePreferences, onSetBackgrounds:
             onSetBackgrounds(preferences.homeBackgroundUri, uri.toString(), isVideo)
         }
     }
-    val tokens = com.example.ui.theme.LocalGobleColors.current
-    androidx.compose.material3.Surface(
+    val tokens = LocalGobleColors.current
+    Surface(
         shape = RoundedCornerShape(16.dp),
         color = tokens.surface,
-        border = androidx.compose.foundation.BorderStroke(1.dp, tokens.border),
+        border = BorderStroke(1.dp, tokens.border),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(text = "الخلفيات المخصصة", style = MaterialTheme.typography.titleSmall, color = tokens.textPrimary)
             Text(
-                text = "فيديو كخلفية للشاشة الرئيسية، وفيديو أو صورة كخلفية للدردشة. يعمل الفيديو بدون صوت ويتوقف عند مغادرة الشاشة.",
+                text = "فيديو كخلفية للشاشة الرئيسية، وفيديو أو صورة كخلفية للدردشة. يعمل الفيديو بدون صوت وبشفافية متوازنة حتى تبقى الأزرار والنصوص واضحة تماماً.",
                 style = MaterialTheme.typography.bodySmall,
                 color = tokens.textSecondary,
             )
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(2.dp))
             Text(text = "خلفية الشاشة الرئيسية (فيديو)", style = MaterialTheme.typography.labelLarge, color = tokens.textSecondary)
             BackgroundPreview(preferences.homeBackgroundUri, true, "الخلفية الافتراضية")
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(shape = RoundedCornerShape(12.dp), onClick = { homeLauncher.launch(arrayOf("video/*")) }) { Text("اختيار فيديو") }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .zIndex(1f),
+            ) {
+                Button(
+                    shape = RoundedCornerShape(12.dp),
+                    onClick = { homeLauncher.launch(arrayOf("video/*")) },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) { Text("اختيار فيديو") }
                 if (preferences.homeBackgroundUri.isNotBlank()) {
                     OutlinedButton(
                         shape = RoundedCornerShape(12.dp),
                         onClick = { onSetBackgrounds("", preferences.chatBackgroundUri, preferences.chatBackgroundIsVideo) },
+                        modifier = Modifier.heightIn(min = 48.dp),
                     ) { Text("إزالة") }
                 }
             }
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(4.dp))
             Text(text = "خلفية الدردشة (فيديو أو صورة)", style = MaterialTheme.typography.labelLarge, color = tokens.textSecondary)
             BackgroundPreview(preferences.chatBackgroundUri, preferences.chatBackgroundIsVideo, "الخلفية الافتراضية")
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(shape = RoundedCornerShape(12.dp), onClick = { chatLauncher.launch(arrayOf("video/*", "image/*")) }) { Text("اختيار فيديو أو صورة") }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .zIndex(1f),
+            ) {
+                Button(
+                    shape = RoundedCornerShape(12.dp),
+                    onClick = { chatLauncher.launch(arrayOf("video/*", "image/*")) },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) { Text("اختيار فيديو أو صورة") }
                 if (preferences.chatBackgroundUri.isNotBlank()) {
                     OutlinedButton(
                         shape = RoundedCornerShape(12.dp),
                         onClick = { onSetBackgrounds(preferences.homeBackgroundUri, "", false) },
+                        modifier = Modifier.heightIn(min = 48.dp),
                     ) { Text("إزالة") }
                 }
             }
@@ -193,11 +282,37 @@ fun GobleBackgroundSettingsCard(preferences: GoblePreferences, onSetBackgrounds:
 
 @Composable
 private fun BackgroundPreview(uriString: String, isVideo: Boolean, emptyText: String) {
-    Box(modifier = Modifier.fillMaxWidth().height(140.dp).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
-        if (uriString.isBlank()) {
-            Text(text = emptyText, style = MaterialTheme.typography.bodyMedium)
-        } else {
-            GobleMediaBackground(uriString = uriString, isVideo = isVideo)
+    val tokens = LocalGobleColors.current
+    val shape = RoundedCornerShape(16.dp)
+    Surface(
+        shape = shape,
+        color = tokens.surfaceAlt,
+        border = BorderStroke(1.dp, tokens.border),
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(152.dp)
+            .zIndex(0f),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(shape)
+                .clipToBounds()
+                .graphicsLayer {
+                    clip = true
+                    this.shape = shape
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            if (uriString.isBlank()) {
+                Text(text = emptyText, style = MaterialTheme.typography.bodyMedium, color = tokens.textSecondary)
+            } else {
+                GobleMediaBackground(
+                    uriString = uriString,
+                    isVideo = isVideo,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
         }
     }
 }

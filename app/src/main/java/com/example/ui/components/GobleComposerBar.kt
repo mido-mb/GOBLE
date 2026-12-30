@@ -273,8 +273,9 @@ fun GobleComposerBar(
             // Main Floating Composer Box (26dp radius, glowing border on focus, smooth animateContentSize)
             Surface(
                 shape = RoundedCornerShape(26.dp),
-                color = tokens.surface,
+                color = tokens.surface.copy(alpha = 0.96f),
                 border = BorderStroke(borderWidth, borderColor),
+                shadowElevation = 4.dp,
                 modifier = Modifier
                     .fillMaxWidth()
                     .animateContentSize(

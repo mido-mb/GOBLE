@@ -38,6 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import com.example.R
 import com.example.domain.model.DEFAULT_HOME_SUGGESTIONS
 import com.example.domain.model.GoblePreferences
@@ -102,9 +103,16 @@ fun GobleHomeScreen(
         baseGreeting
     }
 
+    val hasCustomBg = preferences.homeBackgroundUri.isNotBlank()
     Box(modifier = modifier.fillMaxSize()) {
-        GobleMediaBackground(uriString = preferences.homeBackgroundUri, isVideo = true)
-        Column(modifier = Modifier.fillMaxSize()) {
+        if (hasCustomBg) {
+            GobleMediaBackground(
+                uriString = preferences.homeBackgroundUri,
+                isVideo = true,
+                modifier = Modifier.matchParentSize().zIndex(-1f),
+            )
+        }
+        Column(modifier = Modifier.fillMaxSize().zIndex(1f)) {
         LazyColumn(
             state = listState,
             modifier = Modifier
@@ -115,6 +123,28 @@ fun GobleHomeScreen(
             verticalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterVertically),
         ) {
             item {
+                val greetingContent: @Composable () -> Unit = {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier
+                            .then(if (hasCustomBg) Modifier.padding(horizontal = 20.dp, vertical = 18.dp) else Modifier),
+                    ) {
+                        GobleLogoMark(size = 44.dp)
+                        Text(
+                            text = greetingText,
+                            style = MaterialTheme.typography.displaySmall,
+                            color = tokens.textPrimary,
+                            textAlign = TextAlign.Center,
+                        )
+                        Text(
+                            text = stringResource(R.string.home_subtitle),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = tokens.textSecondary,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -122,19 +152,17 @@ fun GobleHomeScreen(
                         .widthIn(max = 720.dp)
                         .gobleEnter(key = "home_greeting"),
                 ) {
-                    GobleLogoMark(size = 44.dp)
-                    Text(
-                        text = greetingText,
-                        style = MaterialTheme.typography.displaySmall,
-                        color = tokens.textPrimary,
-                        textAlign = TextAlign.Center,
-                    )
-                    Text(
-                        text = stringResource(R.string.home_subtitle),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = tokens.textSecondary,
-                        textAlign = TextAlign.Center,
-                    )
+                    if (hasCustomBg) {
+                        Surface(
+                            shape = RoundedCornerShape(24.dp),
+                            color = tokens.surface.copy(alpha = if (tokens.isDark) 0.62f else 0.78f),
+                            border = BorderStroke(1.dp, tokens.border.copy(alpha = 0.45f)),
+                        ) {
+                            greetingContent()
+                        }
+                    } else {
+                        greetingContent()
+                    }
 
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -196,6 +224,7 @@ fun GobleHomeScreen(
                                 val cardIndex = rowIdx * 2 + colIdx
                                 HomeSuggestionCard(
                                     suggestion = item,
+                                    hasCustomBg = hasCustomBg,
                                     onClick = {
                                         feedback.perform(GobleFeedbackEvent.SEND)
                                         onSuggestionClick(item.prompt)
@@ -243,14 +272,16 @@ fun GobleHomeScreen(
 @Composable
 private fun HomeSuggestionCard(
     suggestion: PromptSuggestion,
+    hasCustomBg: Boolean = false,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val tokens = LocalGobleColors.current
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = tokens.surface,
+        color = if (hasCustomBg) tokens.surface.copy(alpha = 0.90f) else tokens.surface,
         border = BorderStroke(1.dp, tokens.border),
+        shadowElevation = if (hasCustomBg) 2.dp else 0.dp,
         modifier = modifier
             .goblePressScale()
             .clip(RoundedCornerShape(16.dp))
