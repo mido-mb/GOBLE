@@ -193,31 +193,6 @@ sealed interface GenerationState {
 }
 
 @Immutable
-data class PromptSuggestion(
-    val title: String,
-    val prompt: String,
-)
-
-val DEFAULT_HOME_SUGGESTIONS = listOf(
-    PromptSuggestion(
-        title = "اشرح مفهوماً",
-        prompt = "اشرح لي مبدأ عمل الحوسبة السحابية بأسلوب مبسط مع مثال يومي.",
-    ),
-    PromptSuggestion(
-        title = "اكتب كوداً",
-        prompt = "اكتب دالة Kotlin نظيفة للتحقق من صحة البريد الإلكتروني مع مثال استخدام.",
-    ),
-    PromptSuggestion(
-        title = "قارن بخطة",
-        prompt = "أعد جدول مقارنة بين العمل الحر والعمل الوظيفي من حيث المرونة والاستقرار.",
-    ),
-    PromptSuggestion(
-        title = "لخّص نصاً",
-        prompt = "لخّص لي أهم خطوات تنظيم يوم عمل هادئ في 5 نقاط واضحة.",
-    ),
-)
-
-@Immutable
 data class SlashCommand(
     val trigger: String,
     val title: String,

@@ -1,4 +1,4 @@
-# GOBLE 1.4.4: fast offline, full-screen HTML preview, APK files section, name/icon build.
+# GOBLE 1.4.5: fast offline, full-screen HTML preview, APK files section, name/icon build.
 import pathlib, re
 
 def read(p):
@@ -13,8 +13,8 @@ def sub(s, pat, repl, label, flags=0):
 # ---------- version ----------
 for p in ['app/build.gradle.kts']:
     s = read(p)
-    s = sub(s, r'versionCode\s*=\s*\d+', 'versionCode = 9', 'versionCode')
-    s = sub(s, r'versionname\s*=\s*"[^"]+"', 'versionName = "1.4.4"', 'versionName')
+    s = sub(s, r'versionCode\s*=\s*\d+', 'versionCode = 10', 'versionCode')
+    s = sub(s, r'versionName\s*=\s*"[^"]+"', 'versionName = "1.4.5"', 'versionName')
     write(p, s)
 
 # ---------- native engine: keep model+context loaded, chunked prefill, KV q8, flash attn ----------
@@ -432,9 +432,9 @@ p = 'worker/src/index.ts'
 s = read(p)
 if 'b.icon' not in s:
     s = sub(s, r'(const job = \{(?![^}]*icon:)[^}]*)(\};)', r'''\1, icon: typeof b.icon === "string" && b.icon.length < 700000 ? b.icon : "" \2''', 'worker icon field')
-s = re.sub(r'1\.4\.1', '1.4.4', s)
-s = re.sub(r'(v)1\.4(?=[/"\'])', r'\g<1>1.4.4', s)
-s = re.sub(r'(GOBLE-)v?1\.4(?=\.(?:apk|ipa))', r'\g<1>v1.4.4', s)
+s = re.sub(r'1\.4\.[1-4]', '1.4.5', s)
+s = re.sub(r'(v)1\.4(?=[/"\'])', r'\g<1>1.4.5', s)
+s = re.sub(r'(GOBLE-)v?1\.4(?=\.(?:apk|ipa))', r'\g<1>v1.4.5', s)
 s = s.replace('long-press any HTML output in Outputs to convert it to APK (Android) or IPA (iPhone)', 'open an HTML file and tap Build APK to choose app name and icon (gallery or default); built files appear in Outputs under APK files / IPA files')
 write(p, s)
 print('patch_v142 done')

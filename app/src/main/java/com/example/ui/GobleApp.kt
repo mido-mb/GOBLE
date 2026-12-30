@@ -822,16 +822,6 @@ fun GobleApp(
                                     onScrolledChange = { isContentScrolled = it },
                                     onDraftChange = viewModel::updateDraft,
                                     onCycleStyle = viewModel::cycleResponseStyle,
-                                    onSuggestionClick = { prompt ->
-                                        if (prompt.endsWith("\n")) {
-                                            viewModel.updateDraft(prompt)
-                                        } else {
-                                            viewModel.sendPrompt(
-                                                overrideText = prompt,
-                                                onSessionReady = { navController.navigate("chat") { launchSingleTop = true } },
-                                            )
-                                        }
-                                    },
                                     onOpenSettings = { navigateTo("settings") },
                                     onPickCamera = { cameraLauncher.launch(null) },
                                     onPickPhoto = { photoLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },

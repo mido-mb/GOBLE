@@ -214,23 +214,6 @@ body.hasBg .homeHeroWrap{
 }
 .ctxChip button{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;color:var(--sec)}
 .ctxChip button:hover{background:var(--alt)}
-.cards{display:grid;grid-template-columns:1fr 1fr;gap:12px;width:100%;text-align:start;max-width:640px}
-@media(max-width:440px){.cards{grid-template-columns:1fr}}
-.card{
-  background:var(--surface);border:1px solid var(--border);border-radius:18px;padding:15px 16px;
-  text-align:start;display:flex;flex-direction:column;gap:5px;min-height:92px;
-  transition:transform var(--press) var(--ease),border-color var(--trans) var(--ease),background var(--trans) var(--ease);
-  animation:enterUp var(--enter) var(--ease) both;
-}
-body.hasBg .card{background:color-mix(in srgb,var(--surface) 82%,transparent);backdrop-filter:blur(16px)}
-.card:nth-child(2){animation-delay:calc(var(--stagger)*1)}
-.card:nth-child(3){animation-delay:calc(var(--stagger)*2)}
-.card:nth-child(4){animation-delay:calc(var(--stagger)*3)}
-.card:hover{border-color:var(--acc-border)}
-.card:active{transform:scale(.97)}
-.card .t{display:flex;justify-content:space-between;align-items:center;font-size:14.5px;font-weight:600;color:var(--text)}
-.card .t .arr{color:var(--acc);display:grid;place-items:center}
-.card .s{color:var(--sec);font-size:12.5px;line-height:1.55;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 
 /* ====== CHAT VIEW ====== */
 #chatView{padding-bottom:18px}
@@ -640,7 +623,7 @@ input[type=range]{width:140px;accent-color:var(--acc)}
 
 <section id="landing">
 <div id="landLogo"></div><h1>GOBLE</h1><p class="sub">مساعدك العربي الهادئ والذكي</p>
-<div class="entryBtns" id="entryBtns"><a id="dlBtn" class="btn primary" href="https://github.com/mido-mb/goble-downloads/releases/download/v1.4.4/GOBLE.apk">📱 تحميل لأندرويد</a><button id="onlineBtn" class="btn ghost">استخدام GOBLE على الإنترنت</button></div><p class="meta">صُنع بواسطة Mido</p>
+<div class="entryBtns" id="entryBtns"><a id="dlBtn" class="btn primary" href="https://github.com/mido-mb/goble-downloads/releases/download/v1.4.5/GOBLE.apk">📱 تحميل لأندرويد</a><button id="onlineBtn" class="btn ghost">استخدام GOBLE على الإنترنت</button></div><p class="meta">صُنع بواسطة Mido</p>
 </section>
 
 <!-- 60FPS WRITING ENTRANCE (SHOWN WHEN ENTERING ONLINE APP) -->
@@ -769,12 +752,6 @@ const STYLES=[
   {id:'concise',label:'مختصر',hint:'أجب بإيجاز ووضوح مباشر دون إطالة.'},
   {id:'balanced',label:'متوازن',hint:'أجب بتوازن بين الوضوح والتفصيل المفيد.'},
   {id:'detailed',label:'مفصل',hint:'قدّم شرحاً مفصلاً ومنظماً مع أمثلة عملية.'}
-];
-const SUGGESTIONS=[
-  {title:'اشرح مفهوماً',prompt:'اشرح لي مبدأ عمل الحوسبة السحابية بأسلوب مبسط مع مثال يومي.'},
-  {title:'اكتب كوداً',prompt:'اكتب دالة Kotlin نظيفة للتحقق من صحة البريد الإلكتروني مع مثال استخدام.'},
-  {title:'قارن بخطة',prompt:'أعد جدول مقارنة بين العمل الحر والعمل الوظيفي من حيث المرونة والاستقرار.'},
-  {title:'لخّص نصاً',prompt:'لخّص لي أهم خطوات تنظيم يوم عمل هادئ في 5 نقاط واضحة.'}
 ];
 const SLASH=[
   ['/لخص','تلخيص سريع','لخّص النص التالي في نقاط واضحة:\n'],
@@ -1064,9 +1041,6 @@ function renderHome(){
       <p id="homeSub">بماذا يمكنني مساعدتك الآن؟</p>
       ${prefs.demoModeEnabled?'<span class="badge"><span class="ms sm">bolt</span>وضع تجريبي محلي</span>':''}
       ${ctx}
-    </div>
-    <div class="cards">
-      ${SUGGESTIONS.map((s,i)=>`<button class="card" onclick="sendText(SUGGESTIONS[${i}].prompt)"><span class="t">${esc(s.title)}<span class="arr"><span class="ms sm">arrow_back</span></span></span><span class="s">${esc(s.prompt)}</span></button>`).join('')}
     </div>`;
 }
 window.clearCtx=k=>{if(k==='a')prefs.activeAssistantId='';else prefs.activeProjectId='';applyPrefs();renderHome()};
