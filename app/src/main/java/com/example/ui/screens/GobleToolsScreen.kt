@@ -115,6 +115,9 @@ fun GobleToolsScreen(
     liveVoiceCaption: String = "",
     continuousVoice: Boolean = true,
     onToggleContinuousVoice: () -> Unit = {},
+    showLiveVoiceOverlay: Boolean = false,
+    onOpenLiveVoiceOverlay: () -> Unit = {},
+    onDismissLiveVoiceOverlay: () -> Unit = {},
     onStartLiveVoice: () -> Unit,
     onStopLiveVoice: () -> Unit,
     onLaunchPrompt: (String) -> Unit,
@@ -173,7 +176,10 @@ fun GobleToolsScreen(
                     .gobleEnter(key = "tools_voice_hero")
                     .goblePressScale()
                     .clip(RoundedCornerShape(24.dp))
-                    .clickable { activeTool = "voice" },
+                    .clickable {
+                        onOpenLiveVoiceOverlay()
+                        onStartLiveVoice()
+                    },
             ) {
                 Row(
                     modifier = Modifier.padding(18.dp),
@@ -268,25 +274,26 @@ fun GobleToolsScreen(
         }
     }
 
+    if (showLiveVoiceOverlay) {
+        FullScreenLiveVoiceOverlay(
+            isListening = isListeningVoice,
+            isThinking = isThinkingVoice,
+            isSpeaking = isSpeakingVoice,
+            amplitude = voiceAmplitude,
+            partialTranscript = partialTranscript,
+            liveCaption = liveVoiceCaption,
+            continuousVoice = continuousVoice,
+            onToggleContinuous = onToggleContinuousVoice,
+            onStart = onStartLiveVoice,
+            onStopOrInterrupt = onStopLiveVoice,
+            onClose = {
+                onStopLiveVoice()
+                onDismissLiveVoiceOverlay()
+            },
+        )
+    }
+
     when (activeTool) {
-        "voice" -> {
-            FullScreenLiveVoiceOverlay(
-                isListening = isListeningVoice,
-                isThinking = isThinkingVoice,
-                isSpeaking = isSpeakingVoice,
-                amplitude = voiceAmplitude,
-                partialTranscript = partialTranscript,
-                liveCaption = liveVoiceCaption,
-                continuousVoice = continuousVoice,
-                onToggleContinuous = onToggleContinuousVoice,
-                onStart = onStartLiveVoice,
-                onStopOrInterrupt = onStopLiveVoice,
-                onClose = {
-                    onStopLiveVoice()
-                    activeTool = null
-                },
-            )
-        }
 
         "study" -> {
             var topic by remember { mutableStateOf("") }

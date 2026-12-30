@@ -3,10 +3,13 @@ package com.example.ui
 import com.example.ui.components.GobleInAppUpdateScreen
 
 import android.Manifest
+import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.provider.Settings
+import android.speech.RecognizerIntent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -94,6 +97,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.NavHost
@@ -195,11 +199,14 @@ fun GobleApp(
     var isContentScrolled by remember { mutableStateOf(false) }
     var showModelSheet by remember { mutableStateOf(false) }
     var liveVoiceActive by remember { mutableStateOf(false) }
+    var liveVoiceOverlayOpen by remember { mutableStateOf(false) }
     var continuousVoice by remember { mutableStateOf(true) }
     var liveVoiceCaption by remember { mutableStateOf("") }
-    var liveVoicePendingPermission by remember { mutableStateOf(false) }
+    var pendingPermissionMode by remember { mutableStateOf<String?>(null) }
+    var speechFallbackMode by remember { mutableStateOf<String?>(null) }
     var liveVoiceErrorCount by remember { mutableStateOf(0) }
     var liveVoiceStarter by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var dictationStarter by remember { mutableStateOf<(() -> Unit)?>(null) }
     var optionsMessage by remember { mutableStateOf<MessageEntity?>(null) }
     var sessionToRename by remember { mutableStateOf<SessionEntity?>(null) }
     var renameDraft by remember { mutableStateOf("") }
@@ -278,11 +285,138 @@ fun GobleApp(
         }
         pendingArtifactDownload = null
     }
+    fun submitLiveVoiceTranscript(spoken: String) {
+        liveVoiceErrorCount = 0
+        liveVoiceCaption = ""
+        viewModel.sendPrompt(
+            overrideText = spoken,
+            onVoiceSentence = { sentence, isFirst, isFinal ->
+                if (liveVoiceActive) {
+                    if (sentence.isNotBlank()) {
+                        liveVoiceCaption = if (isFirst) sentence else "$liveVoiceCaption $sentence".trim()
+                    }
+                    viewModel.speechManager.speakChunk(
+                        text = sentence,
+                        flush = isFirst,
+                        isFinal = isFinal,
+                        onAllDone = {
+                            if (liveVoiceActive && continuousVoice) {
+                                viewModel.speechManager.scheduleRetry(220L) {
+                                    if (liveVoiceActive && continuousVoice) liveVoiceStarter?.invoke()
+                                }
+                            }
+                        },
+                    )
+                }
+            },
+        )
+    }
+
+    val systemSpeechFallbackLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        val mode = speechFallbackMode
+        speechFallbackMode = null
+        if (result.resultCode == Activity.RESULT_OK) {
+            val spoken = result.data
+                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                ?.firstOrNull()
+                ?.trim()
+                .orEmpty()
+            if (spoken.isNotEmpty()) {
+                if (mode == "live") {
+                    liveVoiceActive = true
+                    liveVoiceOverlayOpen = true
+                    submitLiveVoiceTranscript(spoken)
+                } else {
+                    val existing = viewModel.draftText.value.trim()
+                    viewModel.updateDraft(if (existing.isEmpty()) spoken else "$existing $spoken")
+                }
+            } else {
+                viewModel.showMessage("لم يُلتقط كلام واضح")
+            }
+        }
+    }
+
+    fun launchSystemSpeechFallback(mode: String) {
+        if (speechFallbackMode != null) return
+        if (!viewModel.speechManager.canUseFallbackIntent()) {
+            if (mode == "live") liveVoiceActive = false
+            viewModel.showMessage("لا توجد خدمة تعرف على الكلام مثبّتة على هذا الجهاز")
+            return
+        }
+        speechFallbackMode = mode
+        val intent = viewModel.speechManager.buildFallbackRecognizerIntent(
+            prompt = if (mode == "live") "تحدث مع GOBLE…" else "تحدث للكتابة…",
+        )
+        runCatching { systemSpeechFallbackLauncher.launch(intent) }
+            .onFailure {
+                speechFallbackMode = null
+                if (mode == "live") liveVoiceActive = false
+                viewModel.showMessage("تعذر فتح الميكروفون على هذا الجهاز")
+            }
+    }
+
+    fun startDictationListening() {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            pendingPermissionMode = "dictation"
+            return
+        }
+        if (!viewModel.speechManager.isDirectRecognitionAvailable()) {
+            launchSystemSpeechFallback("dictation")
+            return
+        }
+        viewModel.speechManager.startListening(
+            fastTurnTaking = false,
+            onResult = { spoken ->
+                val existing = viewModel.draftText.value.trim()
+                viewModel.updateDraft(if (existing.isEmpty()) spoken else "$existing $spoken")
+            },
+            onError = { error, _, shouldOfferFallback ->
+                if (shouldOfferFallback) {
+                    launchSystemSpeechFallback("dictation")
+                } else {
+                    viewModel.showMessage(error)
+                }
+            },
+        )
+    }
+    dictationStarter = { startDictationListening() }
+
     val audioPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val mode = pendingPermissionMode
+        pendingPermissionMode = null
         if (granted) {
-            if (liveVoicePendingPermission) { liveVoicePendingPermission = false; liveVoiceStarter?.invoke() }
-            else viewModel.speechManager.startListening(onResult = { spoken -> viewModel.updateDraft(spoken) }, onError = { viewModel.showMessage(it) })
-        } else { liveVoiceActive = false; liveVoicePendingPermission = false; viewModel.showMessage("يلزم إذن الميكروفون لاستعمال الدردشة الصوتية") }
+            if (mode == "live") {
+                liveVoiceStarter?.invoke()
+            } else {
+                dictationStarter?.invoke()
+            }
+        } else {
+            liveVoiceActive = false
+            liveVoiceOverlayOpen = false
+            val activity = context as? Activity
+            val permanentlyDenied = activity != null &&
+                !ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.RECORD_AUDIO)
+            if (permanentlyDenied) {
+                scope.launch {
+                    val res = snackbarHostState.showSnackbar(
+                        message = "تم رفض إذن الميكروفون. فعّله من إعدادات التطبيق.",
+                        actionLabel = "الإعدادات",
+                        duration = SnackbarDuration.Long,
+                    )
+                    if (res == SnackbarResult.ActionPerformed) {
+                        val settingsIntent = Intent(
+                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.fromParts("package", context.packageName, null),
+                        )
+                        runCatching { context.startActivity(settingsIntent) }
+                    }
+                }
+            } else {
+                viewModel.showMessage("يلزم إذن الميكروفون لاستعمال الدردشة الصوتية")
+            }
+        }
     }
     val notifPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { _ ->
         pendingReminderAction?.let { (t, m) -> viewModel.addReminder(t, m) }
@@ -290,50 +424,33 @@ fun GobleApp(
     }
 
     fun startLiveVoiceListening() {
-        if (!liveVoiceActive || viewModel.speechManager.isListening.value) return
+        if (!liveVoiceActive) return
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            liveVoicePendingPermission = true
+            pendingPermissionMode = "live"
             audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
             return
         }
+        if (viewModel.speechManager.isListening.value) return
+        if (!viewModel.speechManager.isDirectRecognitionAvailable()) {
+            launchSystemSpeechFallback("live")
+            return
+        }
         viewModel.speechManager.startListening(
-            onResult = { spoken ->
-                liveVoiceErrorCount = 0
-                liveVoiceCaption = ""
-                viewModel.sendPrompt(
-                    overrideText = spoken,
-                    onVoiceSentence = { sentence, isFirst, isFinal ->
-                        if (liveVoiceActive) {
-                            if (sentence.isNotBlank()) {
-                                liveVoiceCaption = if (isFirst) sentence else "$liveVoiceCaption $sentence".trim()
-                            }
-                            viewModel.speechManager.speakChunk(
-                                text = sentence,
-                                flush = isFirst,
-                                isFinal = isFinal,
-                                onAllDone = {
-                                    if (liveVoiceActive && continuousVoice) {
-                                        viewModel.speechManager.scheduleRetry(180L) {
-                                            if (liveVoiceActive && continuousVoice) startLiveVoiceListening()
-                                        }
-                                    }
-                                },
-                            )
-                        }
-                    },
-                )
-            },
-            onError = { error, recoverable ->
+            fastTurnTaking = true,
+            onResult = { spoken -> submitLiveVoiceTranscript(spoken) },
+            onError = { error, recoverable, shouldOfferFallback ->
                 if (liveVoiceActive && continuousVoice && recoverable) {
                     liveVoiceErrorCount += 1
                     if (liveVoiceErrorCount <= 12) {
-                        viewModel.speechManager.scheduleRetry(260L) {
+                        viewModel.speechManager.scheduleRetry(320L) {
                             if (liveVoiceActive && continuousVoice) startLiveVoiceListening()
                         }
                     } else {
                         liveVoiceActive = false
                         viewModel.showMessage(error)
                     }
+                } else if (shouldOfferFallback) {
+                    launchSystemSpeechFallback("live")
                 } else {
                     if (liveVoiceActive && !recoverable) liveVoiceActive = false
                     viewModel.showMessage(error)
@@ -344,16 +461,32 @@ fun GobleApp(
     liveVoiceStarter = { startLiveVoiceListening() }
 
     fun triggerVoiceDictation(autoSendToChat: Boolean = false) {
-        if (autoSendToChat) { if (!liveVoiceActive) { liveVoiceActive = true; liveVoiceErrorCount = 0 }; startLiveVoiceListening(); return }
-        if (viewModel.speechManager.isListening.value) { viewModel.speechManager.stopListening(); return }
+        if (autoSendToChat) {
+            liveVoiceOverlayOpen = true
+            liveVoiceActive = true
+            liveVoiceErrorCount = 0
+            startLiveVoiceListening()
+            return
+        }
+        if (viewModel.speechManager.isListening.value) {
+            viewModel.speechManager.stopListening()
+            return
+        }
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-            viewModel.speechManager.startListening(onResult = { spoken -> viewModel.updateDraft(spoken) }, onError = { viewModel.showMessage(it) })
-        } else { audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) }
+            startDictationListening()
+        } else {
+            pendingPermissionMode = "dictation"
+            audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
     }
 
     LaunchedEffect(launchAction) {
         when (launchAction) {
-            "voice" -> { navController.navigate("tools") { launchSingleTop = true }; onConsumeLaunchAction() }
+            "voice" -> {
+                navController.navigate("tools") { launchSingleTop = true }
+                triggerVoiceDictation(autoSendToChat = true)
+                onConsumeLaunchAction()
+            }
             "camera" -> { cameraLauncher.launch(null); onConsumeLaunchAction() }
             "chat" -> { navController.navigate("home") { launchSingleTop = true }; onConsumeLaunchAction() }
         }
@@ -841,6 +974,9 @@ fun GobleApp(
                                         ?: liveVoiceCaption,
                                     continuousVoice = continuousVoice,
                                     onToggleContinuousVoice = { continuousVoice = !continuousVoice },
+                                    showLiveVoiceOverlay = liveVoiceOverlayOpen,
+                                    onOpenLiveVoiceOverlay = { liveVoiceOverlayOpen = true },
+                                    onDismissLiveVoiceOverlay = { liveVoiceOverlayOpen = false },
                                     onStartLiveVoice = { triggerVoiceDictation(autoSendToChat = true) },
                                     onStopLiveVoice = {
                                         liveVoiceActive = false
