@@ -438,3 +438,88 @@ s = re.sub(r'(GOBLE-)v?1\.4(?=\.(?:apk|ipa))', r'\g<1>v1.4.2', s)
 s = s.replace('long-press any HTML output in Outputs to convert it to APK (Android) or IPA (iPhone)', 'open an HTML file and tap Build APK/IPA to choose app name and icon (gallery or default); built files appear in Outputs under APK files / IPA files')
 write(p, s)
 print('patch_v142 done')
+
+# ---------- repair v1: fix literal backrefs + missed Outputs changes ----------
+BS = chr(92)
+p = 'app/src/main/java/com/example/extra/GobleExtra.kt'
+s = read(p)
+s = s.replace(BS + '1external fun nativePreload', 'external fun nativeGenerate(modelPath: String, prompt: String, callback: TokenCallback): String\nexternal fun nativePreload')
+s = re.sub(r'(?m)^' + re.escape(BS) + r'1\s*\n', '', s)
+if 'const val MODEL_SIZE' not in s:
+    s = s.replace('const val FAST_MODEL_NAME', 'const val MODEL_SIZE = 1117320736L\nconst val FAST_MODEL_NAME', 1)
+s = s.replace('withContext(Dispatchers.IO) {\nval body = JSONObject().put("name"', 'return withContext(Dispatchers.IO) {\nval body = JSONObject().put("name"')
+s = s.replace('return outFile\nwithContext(Dispatchers.Main)', 'withContext(Dispatchers.Main)')
+if 'outFile\n}' not in s and 'val uri = FileProvider' in s:
+    s = sub(s, r'(context\.startActivity\(installIntent\)\n)(\})', r'''\1outFile
+\2''', 'convert outFile return')
+write(p, s)
+
+p = 'app/src/main/java/com/example/ui/screens/GobleArtifactsScreen.kt'
+s = read(p)
+s = s.replace(BS + '1import com.example.extra.BuiltApkSection', 'import com.example.extra.BuiltApkSection')
+s = s.replace(BS + '1    var showConvert', 'var previewMode by remember { mutableStateOf(true) }\n    var showConvert')
+if 'BuiltApkSection()' not in s:
+    s = s.replace('if (filteredEntries.isEmpty()) {', 'item { BuiltApkSection() }\n            if (filteredEntries.isEmpty()) {', 1)
+s = re.sub(r'.*convertArtifact.*\n', '', s)
+s = s.replace('.padding(horizontal = 14.dp, vertical = 10.dp)', '.padding(horizontal = if (previewMode) 0.dp else 14.dp, vertical = if (previewMode) 0.dp else 10.dp)', 1)
+if 'showConvert = true' not in s:
+    s = sub(s, r'(IsolatedHtmlWebView\(htmlContent = previewText, modifier = Modifier\.weight\(1f\)\.fillMaxWidth\(\)\))', r'''\1
+                        Button(onClick = { showConvert = true }, modifier = Modifier.fillMaxWidth().padding(10.dp)) { Text("📦 بناء APK — الاسم والأيقونة") }
+                        if (showConvert) ConvertToApkDialog(name = artifact.title, html = previewText, onDismiss = { showConvert = false })''', 'editor build button')
+web2 = r'''fun previewHtmlDocument(html: String): String {
+val inject = "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, viewport-fit=cover\">" + "<style>html,body{margin:0!important;padding:0!important;width:100%!important;min-height:100%!important;box-sizing:border-box}*,*:before,*:after{box-sizing:border-box}body{min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow-x:auto}body>*{max-width:100vw}img,canvas,video,table,iframe{max-width:100%!important}</style>"
+var doc = html.replace(Regex("(?i)<meta[^>]*name\\s*=\\s*[\"']viewport[\"'][^>]*>"), "")
+doc = when {
+doc.contains("</head>", true) -> doc.replaceFirst(Regex("(?i)</head>"), inject + "</head>")
+doc.contains("<head", true) -> doc.replaceFirst(Regex("(?i)(<head[^>]*>)"), "$1" + inject)
+doc.contains("<html", true) -> doc.replaceFirst(Regex("(?i)(<html[^>]*>)"), "$1<head>" + inject + "</head>")
+else -> "<!doctype html><html><head>" + inject + "</head><body>" + doc + "</body></html>"
+}
+return doc
+}
+
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+private fun IsolatedHtmlWebView(htmlContent: String, modifier: Modifier = Modifier) {
+AndroidView(modifier = modifier, factory = { ctx ->
+WebView(ctx).apply {
+layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+setBackgroundColor(android.graphics.Color.WHITE)
+settings.javaScriptEnabled = true
+settings.domStorageEnabled = true
+settings.allowFileAccess = false
+settings.allowContentAccess = false
+settings.useWideViewPort = true
+settings.loadWithOverviewMode = true
+settings.textZoom = 100
+settings.setSupportZoom(true)
+settings.builtInZoomControls = false
+settings.displayZoomControls = false
+settings.layoutAlgorithm = WebSettings.LayoutAlgorithm.NORMAL
+isVerticalScrollBarEnabled = true
+isHorizontalScrollBarEnabled = true
+overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+webViewClient = object : WebViewClient() {
+override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+val scheme = request?.url?.scheme?.lowercase() ?: return true
+return scheme != "about" && scheme != "data" && scheme != "blob"
+}
+}
+tag = 0
+}
+}, update = { wv ->
+val doc = previewHtmlDocument(htmlContent)
+val key = doc.hashCode()
+if (wv.tag != key) { wv.tag = key; wv.loadDataWithBaseURL("about:blank", doc, "text/html", "UTF-8", null) }
+})
+}
+'''
+if 'previewHtmlDocument' not in s:
+    s = sub(s, r'@SuppressLint\("SetJavaScriptEnabled"\)\s*@Composable\s*private fun IsolatedHtmlWebView\(.*?^\}\n', web2, 'webview repair', re.S | re.M)
+write(p, s)
+
+p = 'worker/src/index.ts'
+s = read(p)
+s = s.replace(BS + '1, icon:', ', icon:').replace('" ' + BS + '2;', '" };').replace(BS + '2;', '};')
+write(p, s)
+print('repair v1 done')
