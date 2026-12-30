@@ -354,3 +354,11 @@ def fix8_sheets(s):
     return s.replace('OfflineModelManager.isReady(androidx.compose.ui.platform.LocalContext.current)', 'OfflineModelManager.isReady()')
 patch('app/src/main/java/com/example/ui/components/GobleSheetsAndStates.kt', fix8_sheets)
 print('fix8 done')
+
+# --- fix9: GOBLE OFFLINE must appear in AVAILABLE_MODEL_OPTIONS ---
+def fix9_models(s):
+    if '"goble-offline"' not in s:
+        s = re.sub(r'(GobleModelOption\("gemini-3\.5-flash-lite-lite"[^\n]*\n)', r'\1    GobleModelOption("goble-offline", "GOBLE OFFLINE", "نموذج محلي بدون إنترنت — حمّله أولاً من الأدوات"),\n', s, count=1)
+    return s
+patch('app/src/main/java/com/example/domain/model/GobleModels.kt', fix9_models)
+print('fix9 done')
