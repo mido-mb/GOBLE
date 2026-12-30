@@ -13,7 +13,7 @@ def sub(s, pat, repl, label, flags=0):
 # ---------- version ----------
 for p in ['app/build.gradle.kts']:
     s = read(p)
-    s = sub(s, r'versionCode\s*=\s*\d+', 'versionCode = 7', 'versionCode')
+    s = sub(s, r'versionCode\s*=\s*\d+', 'versionCode = 8', 'versionCode')
     s = sub(s, r'versionname\s*=\s*"[^"]+"', 'versionName = "1.4.3"', 'versionName')
     write(p, s)
 
@@ -431,7 +431,7 @@ if (wv.tag != key) { wv.tag = key; wv.loadDataWithBaseURL("about:blank", doc, "t
 p = 'worker/src/index.ts'
 s = read(p)
 if 'b.icon' not in s:
-    s = sub(s, r'(const job = \{[^}]*)(\};)', r'''\1, icon: typeof b.icon === "string" && b.icon.length < 700000 ? b.icon : "" \2''', 'worker icon field')
+    s = sub(s, r'(const job = \{(?![^}]*icon:)[^}]*)(\};)', r'''\1, icon: typeof b.icon === "string" && b.icon.length < 700000 ? b.icon : "" \2''', 'worker icon field')
 s = re.sub(r'1\.4\.1', '1.4.3', s)
 s = re.sub(r'(v)1\.4(?=[/"\'])', r'\g<1>1.4.3', s)
 s = re.sub(r'(GOBLE-)v?1\.4(?=\.(?:apk|ipa))', r'\g<1>v1.4.3', s)
