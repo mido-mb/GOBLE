@@ -1,11 +1,11 @@
-# GOBLE
+# GOBLE by Mido MB
 
 ![Android](https://img.shields.io/badge/Platform-Android-green)
 ![Kotlin](https://img.shields.io/badge/Language-Kotlin-purple)
 ![Jetpack Compose](https://img.shields.io/badge/UI-Jetpack%20Compose-blue)
 ![Cloudflare Workers](https://img.shields.io/badge/Backend-Cloudflare%20Workers-orange)
 
-**GOBLE** هو مساعد ذكاء اصطناعي عربي هادئ وشامل لتطبيق أندرويد، مصمم ليكون رفيقك اليومي في المحادثة والدراسة والبحث والعمل.
+**GOBLE by Mido MB** — الموقع الرسمي: [mido-mb.github.io](https://mido-mb.github.io/) — **GOBLE** هو مساعد ذكاء اصطناعي عربي هادئ وشامل لتطبيق أندرويد، مصمم ليكون رفيقك اليومي في المحادثة والدراسة والبحث والعمل.
 
 ---
 
