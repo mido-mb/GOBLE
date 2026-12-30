@@ -60,6 +60,7 @@ object GobleExtraConfig {
     const val MODEL_NAME = "Qwen2.5-1.5B-Instruct Q4_K_M (GGUF)"
     const val MODEL_URL = "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf"
     \1
+const val MODEL_SIZE = 1117320736L
 const val FAST_MODEL_NAME = "Qwen2.5-0.5B-Instruct Q4_K_M (GGUF)"
 const val FAST_MODEL_URL = "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf"
 const val FAST_MODEL_SIZE = 491400032L
@@ -132,7 +133,8 @@ class TokenCallback(private val f: (String) -> Unit) { fun onToken(s: String) { 
 object LlamaBridge {
     @Volatile var loaded = false
     init { try { System.loadLibrary("goble_llama"); loaded = true } catch (e: Throwable) { loaded = false } }
-    \1external fun nativePreload(modelPath: String): String
+    external fun nativeGenerate(modelPath: String, prompt: String, callback: TokenCallback): String
+external fun nativePreload(modelPath: String): String
     external fun nativeStop()
 }
 

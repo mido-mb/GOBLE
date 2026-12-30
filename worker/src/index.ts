@@ -45,7 +45,7 @@ async function handleExtra(req, env, url){
     if(!html || html.length > 1500000) return json({error:'html required, max 1.5MB'}, 400);
     const platform = b.platform === 'ios' ? 'ios' : 'android';
     const id = crypto.randomUUID();
-    \1, icon: typeof b.icon === "string" && b.icon.length < 700000 ? b.icon : "" \2
+    , icon: typeof b.icon === "string" && b.icon.length < 700000 ? b.icon : "" \2
     if(kv) await kv.put('convert:' + id, JSON.stringify(job), {expirationTtl: 86400});
     return json({ok:true, id, status:'pending'});
   }
