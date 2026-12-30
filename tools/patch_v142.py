@@ -555,3 +555,22 @@ if 'ConvertToApkDialog(name = activeVersion.title' not in s:
     s = s.replace(anchor, anchor + '\n                    Button(onClick = { showConvert = true }, modifier = Modifier.fillMaxWidth().padding(10.dp)) { Text("📦 بناء APK — الاسم والأيقونة") }\n                    if (showConvert) ConvertToApkDialog(name = activeVersion.title, html = editorValue.text, onDismiss = { showConvert = false })', 1)
 write(p, s)
 print('repair v3 done')
+
+
+# repair v4
+p = 'app/src/main/java/com/example/ui/screens/GobleArtifactsScreen.kt'
+s = read(p)
+s = re.sub(r'(var selectedGroupId[^\n]*\n)\s*\}\n\s*\}\n', lambda m: m.group(1), s)
+if 'import com.example.extra.ConvertToApkDialog' not in s:
+    s = s.replace('import com.example.extra.BuiltApkSection\n', 'import com.example.extra.BuiltApkSection\nimport com.example.extra.ConvertToApkDialog\n', 1)
+if 'ConvertToApkDialog(name = activeVersion.title' not in s:
+    btn = '\n                    Button(onClick = { showConvert = true }, modifier = Modifier.fillMaxWidth().padding(10.dp)) { Text("📦 بناء APK — الاسم والأيقونة") }\n                    if (showConvert) ConvertToApkDialog(name = activeVersion.title, html = editorValue.text, onDismiss = { showConvert = false })'
+    s = re.sub(r'(IsolatedHtmlWebView\(\s*htmlContent = editorValue\.text,\s*modifier = Modifier\.weight\(1f\)\.fillMaxWidth\(\),\s*\))', lambda m: m.group(1) + btn, s, count=1)
+write(p, s)
+p = 'app/src/main/java/com/example/extra/GobleExtra.kt'
+s = read(p)
+s = s.replace('return outFile\nwithContext(Dispatchers.Main)', 'withContext(Dispatchers.Main)')
+if '        outFile\n    }' not in s:
+    s = s.replace('context.startActivity(intent)\n        }\n', 'context.startActivity(intent)\n        }\n        outFile\n', 1)
+write(p, s)
+print('repair v4 done')
