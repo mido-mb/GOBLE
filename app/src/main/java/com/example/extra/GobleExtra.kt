@@ -59,7 +59,6 @@ object GobleExtraConfig {
     const val OFFLINE_MODEL_ID = "goble-offline"
     const val MODEL_NAME = "Qwen2.5-1.5B-Instruct Q4_K_M (GGUF)"
     const val MODEL_URL = "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf"
-    \1
 const val MODEL_SIZE = 1117320736L
 const val FAST_MODEL_NAME = "Qwen2.5-0.5B-Instruct Q4_K_M (GGUF)"
 const val FAST_MODEL_URL = "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf"
@@ -255,7 +254,7 @@ object GoogleSync {
 // ---------- HTML -> APK ----------
 object HtmlConvert {
     suspend fun convertAndInstall(context: Context, name: String, html: String, iconBase64: String = "", onStatus: (String, Float) -> Unit): File {
-        withContext(Dispatchers.IO) {
+        return withContext(Dispatchers.IO) {
             onStatus("جارٍ إرسال الملف للتحويل…", 0.05f)
             val conn = (URL(GobleExtraConfig.WORKER + "/v1/convert").openConnection() as HttpURLConnection).apply { requestMethod = "POST"; doOutput = true; setRequestProperty("Content-Type", "application/json"); connectTimeout = 20000; readTimeout = 60000 }
             val body = JSONObject().put("name", name).put("html", html).put("platform", "android").put("icon", iconBase64)
@@ -278,7 +277,6 @@ object HtmlConvert {
             val outFile = File(BuiltApkStore.dir(context), name.replace(Regex("[^A-Za-z0-9_-]"), "_").ifBlank { "app" } + ".apk")
             val c3 = (URL(url).openConnection() as HttpURLConnection).apply { instanceFollowRedirects = true; connectTimeout = 30000; readTimeout = 120000 }
             c3.inputStream.use { input -> FileOutputStream(outFile).use { input.copyTo(it) } }
-            \1
 return outFile
             withContext(Dispatchers.Main) {
                 val uri = FileProvider.getUriForFile(context, context.packageName + ".fileprovider", outFile)
