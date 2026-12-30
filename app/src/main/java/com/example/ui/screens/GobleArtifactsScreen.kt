@@ -2,12 +2,15 @@ package com.example.ui.screens
 
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
-import com.example.extra.ConvertToApkDialog
+\1import com.example.extra.BuiltApkSection
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
 
 import android.annotation.SuppressLint
 import android.webkit.WebResourceRequest
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.animation.AnimatedContent
@@ -103,10 +106,7 @@ fun GobleArtifactsScreen(
         artifacts.groupBy { it.groupId }.mapValues { (_, list) -> list.sortedByDescending { it.version } }
     }
     var selectedGroupId by remember { mutableStateOf<String?>(null) }
-    var convertMenuArtifact by remember { mutableStateOf<ArtifactEntity?>(null) }
     var convertArtifact by remember { mutableStateOf<ArtifactEntity?>(null) }
-    convertMenuArtifact?.let { art ->
-        AlertDialog(onDismissRequest = { convertMenuArtifact = null }, title = { Text(art.title) }, text = { Text("اختر إجراءً لهذا الملف") }, confirmButton = { TextButton(onClick = { convertMenuArtifact = null; convertArtifact = art }) { Text("تحويل إلى APK") } }, dismissButton = { TextButton(onClick = { convertMenuArtifact = null }) { Text("إلغاء") } })
     }
     convertArtifact?.let { art ->
         com.example.extra.ConvertToApkDialog(name = art.title, html = art.content, onDismiss = { convertArtifact = null })
@@ -277,7 +277,6 @@ fun GobleArtifactsScreen(
                                             )
                                             .goblePressScale()
                                             .clip(RoundedCornerShape(18.dp))
-                                            .combinedClickable(onClick = { selectedGroupId = gid }, onLongClick = { if (latest.kind == ArtifactKind.HTML.id) convertMenuArtifact = latest }),
                                     ) {
                                         Column {
                                             // Studio window top strip
@@ -387,7 +386,7 @@ private fun ArtifactCanvasEditor(
     var activeVersion by remember(versions) { mutableStateOf(latest) }
     var editorValue by remember(activeVersion.id) { mutableStateOf(TextFieldValue(activeVersion.content)) }
     val undoStack = remember(activeVersion.id) { mutableStateListOf<String>() }
-    var previewMode by remember { mutableStateOf(latest.kind == ArtifactKind.HTML.id || latest.kind == ArtifactKind.MARKDOWN.id) }
+    \1    var showConvert by remember { mutableStateOf(false) }
     var showReplaceDialog by remember { mutableStateOf(false) }
     var replacementText by remember { mutableStateOf("") }
 

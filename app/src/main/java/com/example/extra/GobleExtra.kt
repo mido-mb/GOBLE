@@ -1,5 +1,24 @@
-package com.example.extra
+package com.example.extra // patch_v142
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.util.Base64
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import java.io.ByteArrayOutputStream
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
@@ -40,62 +59,72 @@ object GobleExtraConfig {
     const val OFFLINE_MODEL_ID = "goble-offline"
     const val MODEL_NAME = "Qwen2.5-1.5B-Instruct Q4_K_M (GGUF)"
     const val MODEL_URL = "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf"
-    const val MODEL_SIZE = 1117320736L
+    \1
+const val FAST_MODEL_NAME = "Qwen2.5-0.5B-Instruct Q4_K_M (GGUF)"
+const val FAST_MODEL_URL = "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf"
+const val FAST_MODEL_SIZE = 491400032L
 }
 
-data class OfflineState(val ready: Boolean = false, val downloading: Boolean = false, val progress: Float = 0f, val downloadedBytes: Long = 0L, val message: String = "")
+data class OfflineState(val ready: Boolean = false, val downloading: Boolean = false, val progress: Float = 0f, val downloadedBytes: Long = 0, val message: String = "", val fastReady: Boolean = false, val qualityReady: Boolean = false, val fastSelected: Boolean = true)
 
 object OfflineModelManager {
-    val state = MutableStateFlow(OfflineState())
-    private var job: Job? = null
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    @Volatile var modelFile: File? = null
-    fun init(context: Context) {
-        val f = File(File(context.filesDir, "models"), "qwen2.5-1.5b-instruct-q4_k_m.gguf")
-        modelFile = f
-        val part = File(f.parentFile, f.name + ".part")
-        state.value = OfflineState(ready = f.exists() && f.length() >= GobleExtraConfig.MODEL_SIZE - 1024, downloadedBytes = if (f.exists()) f.length() else if (part.exists()) part.length() else 0L, progress = if (f.exists() && f.length() >= GobleExtraConfig.MODEL_SIZE - 1024) 1f else 0f)
-    }
-    fun isReady(): Boolean = state.value.ready
-    fun download(context: Context) {
-        init(context)
-        if (state.value.downloading || state.value.ready) return
-        job = scope.launch {
-            try {
-                val target = modelFile!!; target.parentFile?.mkdirs()
-                val part = File(target.parentFile, target.name + ".part")
-                var existing = if (part.exists()) part.length() else 0L
-                val conn = (URL(GobleExtraConfig.MODEL_URL).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 30000; readTimeout = 60000; instanceFollowRedirects = true
-                    if (existing > 0) setRequestProperty("Range", "bytes=$existing-")
-                }
-                conn.connect()
-                if (conn.responseCode == 200) existing = 0L
-                else if (conn.responseCode != 206 && conn.responseCode != 200) throw Exception("HTTP " + conn.responseCode)
-                state.value = state.value.copy(downloading = true, message = "جارٍ التنزيل…")
-                var done = existing
-                conn.inputStream.use { input ->
-                    FileOutputStream(part, existing > 0).use { out ->
-                        val buf = ByteArray(256 * 1024)
-                        while (true) {
-                            if (!isActive) { state.value = state.value.copy(downloading = false, message = "تم الإيقاف — يمكن الاستئناف"); return@launch }
-                            val n = input.read(buf); if (n < 0) break
-                            out.write(buf, 0, n); done += n
-                            state.value = OfflineState(false, true, done.toFloat() / GobleExtraConfig.MODEL_SIZE.toFloat(), done, "جارٍ التنزيل…")
-                        }
-                    }
-                }
-                if (part.length() < GobleExtraConfig.MODEL_SIZE - 1024) throw Exception("اكتمل الاتصال قبل انتهاء الملف — اضغط استئناف")
-                if (target.exists()) target.delete()
-                if (!part.renameTo(target)) { part.copyTo(target, true); part.delete() }
-                state.value = OfflineState(true, false, 1f, target.length(), "النموذج جاهز — اختر GOBLE OFFLINE من قائمة النماذج")
-            } catch (e: Exception) {
-                state.value = state.value.copy(downloading = false, message = "خطأ: " + (e.message ?: e.toString()))
-            }
-        }
-    }
-    fun cancel() { job?.cancel() }
-    fun delete(context: Context) { cancel(); init(context); modelFile?.delete(); modelFile?.let { File(it.parentFile, it.name + ".part").delete() }; state.value = OfflineState(message = "تم حذف النموذج") }
+val state = MutableStateFlow(OfflineState())
+private var job: Job? = null
+private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+@Volatile var modelFile: File? = null
+@Volatile private var preloadedPath: String = ""
+fun fastSelected(context: Context): Boolean = context.getSharedPreferences("goble_extra", Context.MODE_PRIVATE).getBoolean("offline_fast", true)
+fun setFast(context: Context, fast: Boolean) { context.getSharedPreferences("goble_extra", Context.MODE_PRIVATE).edit().putBoolean("offline_fast", fast).apply(); init(context) }
+private fun dir(context: Context) = File(context.filesDir, "models").apply { mkdirs() }
+fun fastFile(context: Context) = File(dir(context), "qwen2.5-0.5b-instruct-q4_k_m.gguf")
+fun qualityFile(context: Context) = File(dir(context), "qwen2.5-1.5b-instruct-q4_k_m.gguf")
+private fun readyFile(f: File, size: Long) = f.exists() && f.length() >= size - 1024
+fun init(context: Context) {
+val fast = fastFile(context); val quality = qualityFile(context)
+val fastReady = readyFile(fast, GobleExtraConfig.FAST_MODEL_SIZE)
+val qualityReady = readyFile(quality, GobleExtraConfig.MODEL_SIZE)
+val selFast = fastSelected(context)
+modelFile = when { selFast && fastReady -> fast; !selFast && qualityReady -> quality; fastReady -> fast; qualityReady -> quality; selFast -> fast; else -> quality }
+val ready = fastReady || qualityReady
+val part = File(modelFile!!.parentFile, modelFile!!.name + ".part")
+if (!state.value.downloading) state.value = OfflineState(ready = ready, downloadedBytes = if (part.exists()) part.length() else 0, message = when { ready && selFast && !fastReady -> "النموذج الكبير جاهز. نزّل النموذج السريع (0.49GB) لردود أسرع بكثير."; ready -> "النموذج جاهز على الجهاز."; else -> "" }, fastReady = fastReady, qualityReady = qualityReady, fastSelected = selFast)
+if (ready) preload(context)
+}
+fun isReady(): Boolean = state.value.ready
+fun preload(context: Context) {
+val f = modelFile ?: return
+if (!f.exists() || preloadedPath == f.absolutePath || !LlamaBridge.loaded) return
+preloadedPath = f.absolutePath
+scope.launch { delay(1200); try { LlamaBridge.nativePreload(f.absolutePath) } catch (e: Throwable) { preloadedPath = "" } }
+}
+fun download(context: Context, fast: Boolean = fastSelected(context)) {
+if (state.value.downloading) return
+context.getSharedPreferences("goble_extra", Context.MODE_PRIVATE).edit().putBoolean("offline_fast", fast).apply()
+val target = if (fast) fastFile(context) else qualityFile(context)
+val url = if (fast) GobleExtraConfig.FAST_MODEL_URL else GobleExtraConfig.MODEL_URL
+val size = if (fast) GobleExtraConfig.FAST_MODEL_SIZE else GobleExtraConfig.MODEL_SIZE
+if (readyFile(target, size)) { init(context); return }
+job = scope.launch {
+try {
+target.parentFile?.mkdirs()
+val part = File(target.parentFile, target.name + ".part")
+var existing = if (part.exists()) part.length() else 0L
+val conn = (URL(url).openConnection() as HttpURLConnection).apply { connectTimeout = 30000; readTimeout = 60000; instanceFollowRedirects = true; if (existing > 0) setRequestProperty("Range", "bytes=$existing-") }
+conn.connect()
+if (conn.responseCode == 200) existing = 0L else if (conn.responseCode != 206) throw Exception("HTTP " + conn.responseCode)
+state.value = state.value.copy(downloading = true, message = "جارٍ التنزيل…")
+var done = existing; var lastUi = 0L
+conn.inputStream.use { input -> FileOutputStream(part, existing > 0).use { out -> val buf = ByteArray(256 * 1024); while (true) { if (!isActive) { state.value = state.value.copy(downloading = false, message = "تم الإيقاف — يمكن الاستئناف لاحقًا"); return@launch }; val n = input.read(buf); if (n < 0) break; out.write(buf, 0, n); done += n; val now = System.currentTimeMillis(); if (now - lastUi > 400) { lastUi = now; state.value = state.value.copy(downloading = true, progress = done.toFloat() / size.toFloat(), downloadedBytes = done) } } } }
+if (part.length() < size - 1024) throw Exception("اكتمل الاتصال قبل انتهاء التنزيل")
+if (target.exists()) target.delete()
+if (!part.renameTo(target)) { part.copyTo(target, true); part.delete() }
+preloadedPath = ""; init(context); preload(context)
+state.value = state.value.copy(downloading = false, progress = 1f, message = "النموذج جاهز — اختر GOBLE OFFLINE من قائمة النماذج")
+} catch (e: Exception) { state.value = state.value.copy(downloading = false, message = "خطأ: " + (e.message ?: e.toString())) }
+}
+}
+fun cancel() { job?.cancel() }
+fun delete(context: Context) { cancel(); fastFile(context).delete(); qualityFile(context).delete(); File(dir(context), fastFile(context).name + ".part").delete(); File(dir(context), qualityFile(context).name + ".part").delete(); preloadedPath = ""; init(context) }
 }
 
 class TokenCallback(private val f: (String) -> Unit) { fun onToken(s: String) { f(s) } }
@@ -103,7 +132,7 @@ class TokenCallback(private val f: (String) -> Unit) { fun onToken(s: String) { 
 object LlamaBridge {
     @Volatile var loaded = false
     init { try { System.loadLibrary("goble_llama"); loaded = true } catch (e: Throwable) { loaded = false } }
-    external fun nativeGenerate(modelPath: String, prompt: String, callback: TokenCallback): String
+    \1external fun nativePreload(modelPath: String): String
     external fun nativeStop()
 }
 
@@ -112,10 +141,10 @@ fun offlineStream(history: List<ChatTurn>): Flow<StreamEvent> = callbackFlow {
     if (file == null || !file.exists()) { trySend(StreamEvent.Delta("نموذج GOBLE OFFLINE غير منزّل بعد. نزّله من قسم الميزات/الأدوات أولًا.")); close(); return@callbackFlow }
     if (!LlamaBridge.loaded) { trySend(StreamEvent.Delta("محرك التشغيل دون اتصال غير متاح على هذا الجهاز (يلزم معالج 64-bit).")); close(); return@callbackFlow }
     val sb = StringBuilder()
-    sb.append("<|im_start|>system\nأنت GOBLE OFFLINE، مساعد ذكاء اصطناعي يعمل على الجهاز دون إنترنت. صانعه Mido. أجب بلغة المستخدم، وبالعربية عند الكتابة بالعربية. كن مختصرًا ومفيدًا. حدودك: نموذج صغير (Qwen2.5 1.5B)، لا إنترنت ولا صور ولا بحث. للمهام الكبيرة اقترح نماذج GOBLE السحابية.<|im_end|>\n")
-    history.takeLast(8).forEach { m ->
+    sb.append("<|im_start|>system\nأنت GOBLE OFFLINE، مساعد يعمل على الجهاز. أجب باختصار ووضوح وبنفس لغة المستخدم.<|im_end|>\n")
+    history.takeLast(4).forEach { m ->
         val role = if (m.role == "user") "user" else "assistant"
-        sb.append("<|im_start|>").append(role).append("\n").append(m.text.take(3000)).append("<|im_end|>\n")
+        sb.append("<|im_start|>").append(role).append("\n").append(m.text.take(1200)).append("<|im_end|>\n")
     }
     sb.append("<|im_start|>assistant\n")
     val job = launch(Dispatchers.IO) {
@@ -223,11 +252,11 @@ object GoogleSync {
 
 // ---------- HTML -> APK ----------
 object HtmlConvert {
-    suspend fun convertAndInstall(context: Context, name: String, html: String, onStatus: (String, Float) -> Unit) {
+    suspend fun convertAndInstall(context: Context, name: String, html: String, iconBase64: String = "", onStatus: (String, Float) -> Unit): File {
         withContext(Dispatchers.IO) {
             onStatus("جارٍ إرسال الملف للتحويل…", 0.05f)
             val conn = (URL(GobleExtraConfig.WORKER + "/v1/convert").openConnection() as HttpURLConnection).apply { requestMethod = "POST"; doOutput = true; setRequestProperty("Content-Type", "application/json"); connectTimeout = 20000; readTimeout = 60000 }
-            val body = JSONObject().put("name", name).put("html", html).put("platform", "android")
+            val body = JSONObject().put("name", name).put("html", html).put("platform", "android").put("icon", iconBase64)
             conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
             val respText = (if (conn.responseCode in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.readText() ?: "{}"
             if (conn.responseCode !in 200..299) throw Exception("HTTP " + conn.responseCode + ": " + respText.take(200))
@@ -244,10 +273,11 @@ object HtmlConvert {
             }
             if (url.isEmpty()) throw Exception("انتهت مهلة التحويل — حاول مجددًا لاحقًا")
             onStatus("جارٍ تنزيل APK…", 0.8f)
-            val outFile = File(context.cacheDir, name.replace(Regex("[^A-Za-z0-9_-]"), "_") + ".apk")
+            val outFile = File(BuiltApkStore.dir(context), name.replace(Regex("[^A-Za-z0-9_-]"), "_").ifBlank { "app" } + ".apk")
             val c3 = (URL(url).openConnection() as HttpURLConnection).apply { instanceFollowRedirects = true; connectTimeout = 30000; readTimeout = 120000 }
             c3.inputStream.use { input -> FileOutputStream(outFile).use { input.copyTo(it) } }
-            onStatus("تم التنزيل — أكّد التثبيت", 1f)
+            \1
+return outFile
             withContext(Dispatchers.Main) {
                 val uri = FileProvider.getUriForFile(context, context.packageName + ".fileprovider", outFile)
                 val intent = Intent(Intent.ACTION_VIEW).apply { setDataAndType(uri, "application/vnd.android.package-archive"); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK) }
@@ -259,23 +289,28 @@ object HtmlConvert {
 
 @Composable
 fun OfflineModelCard() {
-    val context = LocalContext.current
-    LaunchedEffect(Unit) { OfflineModelManager.init(context) }
-    val st by OfflineModelManager.state.collectAsState()
-    Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Text("GOBLE OFFLINE — نموذج دون إنترنت", style = MaterialTheme.typography.titleMedium)
-            Text("تنزيل نموذج ذكاء اصطناعي داخل التطبيق وتشغيله على الجهاز: " + GobleExtraConfig.MODEL_NAME + "، الحجم 1.12 GB، يدعم العربية. يحتاج هاتفًا بذاكرة 4GB RAM أو أكثر (السياق 2048). بعد التنزيل اختر GOBLE OFFLINE من قائمة النماذج في الأعلى. يعمل المساعد الصوتي دون اتصال عند اختيار هذا النموذج (قد يحتاج حزمة تعرّف صوت عربية دون اتصال من إعدادات Android). صانع التطبيق: Mido.", style = MaterialTheme.typography.bodySmall)
-            Spacer(Modifier.height(8.dp))
-            if (st.downloading || st.progress > 0f) { LinearProgressIndicator(progress = { st.progress.coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth()); Text((st.progress * 100).toInt().toString() + "% — " + (st.downloadedBytes / 1048576) + " MB / 1066 MB", style = MaterialTheme.typography.bodySmall) }
-            if (st.message.isNotEmpty()) Text(st.message, style = MaterialTheme.typography.bodySmall)
-            Row {
-                if (!st.ready && !st.downloading) Button(onClick = { OfflineModelManager.download(context) }) { Text(if (st.downloadedBytes > 0) "استئناف تنزيل النموذج" else "تنزيل النموذج دون اتصال") }
-                if (st.downloading) OutlinedButton(onClick = { OfflineModelManager.cancel() }) { Text("إيقاف مؤقت") }
-                if (st.ready || st.downloadedBytes > 0) { Spacer(Modifier.width(8.dp)); OutlinedButton(onClick = { OfflineModelManager.delete(context) }) { Text("حذف النموذج") } }
-            }
-        }
-    }
+val context = LocalContext.current
+LaunchedEffect(Unit) { OfflineModelManager.init(context) }
+val st by OfflineModelManager.state.collectAsState()
+Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) { Column(modifier = Modifier.padding(16.dp)) {
+Text("GOBLE OFFLINE — نموذج دون إنترنت", style = MaterialTheme.typography.titleMedium)
+Text("السريع 0.5B (0.49GB) موصى به للهواتف الضعيفة: ردود أسرع بكثير. الجودة 1.5B (1.12GB) أذكى لكن أبطأ.", style = MaterialTheme.typography.bodySmall)
+Spacer(Modifier.height(8.dp))
+Row {
+FilterChip(selected = st.fastSelected, onClick = { OfflineModelManager.setFast(context, true) }, label = { Text("⚡ سريع 0.5B" + if (st.fastReady) " ✓" else "") })
+Spacer(Modifier.width(8.dp))
+FilterChip(selected = !st.fastSelected, onClick = { OfflineModelManager.setFast(context, false) }, label = { Text("جودة 1.5B" + if (st.qualityReady) " ✓" else "") })
+}
+Spacer(Modifier.height(8.dp))
+if (st.downloading || st.progress > 0f) LinearProgressIndicator(progress = { st.progress.coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
+if (st.message.isNotEmpty()) Text(st.message, style = MaterialTheme.typography.bodySmall)
+Row {
+val needDownload = if (st.fastSelected) !st.fastReady else !st.qualityReady
+if (needDownload && !st.downloading) Button(onClick = { OfflineModelManager.download(context, st.fastSelected) }) { Text(if (st.fastSelected) "تنزيل السريع 0.49GB" else "تنزيل 1.12GB") }
+if (st.downloading) OutlinedButton(onClick = { OfflineModelManager.cancel() }) { Text("إيقاف مؤقت") }
+if (st.ready) { Spacer(Modifier.width(8.dp)); OutlinedButton(onClick = { OfflineModelManager.delete(context) }) { Text("حذف النماذج") } }
+}
+} }
 }
 
 @Composable
@@ -306,12 +341,73 @@ fun GoogleAccountCard() {
 
 @Composable
 fun ConvertToApkDialog(name: String, html: String, onDismiss: () -> Unit) {
-    val context = LocalContext.current
-    var status by remember { mutableStateOf("بدء التحويل…") }
-    var progress by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(Unit) {
-        try { HtmlConvert.convertAndInstall(context, name, html) { s, p -> status = s; progress = p } }
-        catch (e: Exception) { status = "خطأ: " + (e.message ?: e.toString()) }
-    }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("تحويل إلى APK") }, text = { Column { Text(status); Spacer(Modifier.height(8.dp)); LinearProgressIndicator(progress = { progress.coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth()) } }, confirmButton = { TextButton(onClick = onDismiss) { Text("إغلاق") } })
+val context = LocalContext.current
+val scope = rememberCoroutineScope()
+var appName by remember { mutableStateOf(name.removeSuffix(".html").removeSuffix(".htm")) }
+var icon by remember { mutableStateOf<Bitmap?>(null) }
+var status by remember { mutableStateOf("") }
+var progress by remember { mutableFloatStateOf(0f) }
+var busy by remember { mutableStateOf(false) }
+var doneFile by remember { mutableStateOf<File?>(null) }
+val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+if (uri != null) { try { val raw = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }; if (raw != null) { val side = minOf(raw.width, raw.height); val cropped = Bitmap.createBitmap(raw, (raw.width - side) / 2, (raw.height - side) / 2, side, side); icon = Bitmap.createScaledBitmap(cropped, 512, 512, true) } } catch (e: Exception) { status = "تعذر قراءة الصورة" } }
+}
+AlertDialog(onDismissRequest = { if (!busy) onDismiss() }, title = { Text("بناء APK") }, text = { Column {
+OutlinedTextField(value = appName, onValueChange = { appName = it }, label = { Text("اسم التطبيق") }, singleLine = true, enabled = !busy, modifier = Modifier.fillMaxWidth())
+Spacer(Modifier.height(12.dp))
+Row(verticalAlignment = Alignment.CenterVertically) {
+if (icon != null) Image(bitmap = icon!!.asImageBitmap(), contentDescription = "icon", modifier = Modifier.size(64.dp).clip(RoundedCornerShape(14.dp)), contentScale = ContentScale.Crop)
+else Box(modifier = Modifier.size(64.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) { Text("G", color = Color.White, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold) }
+Spacer(Modifier.width(12.dp))
+Column { Text(if (icon != null) "أيقونة من المعرض" else "الأيقونة الافتراضية", style = MaterialTheme.typography.bodyMedium); Text("اختر صورة أو اترك الافتراضية", style = MaterialTheme.typography.bodySmall) }
+}
+Spacer(Modifier.height(8.dp))
+Row {
+OutlinedButton(onClick = { picker.launch("image/*") }, enabled = !busy) { Text("🖼 من المعرض") }
+Spacer(Modifier.width(8.dp))
+OutlinedButton(onClick = { icon = null }, enabled = !busy && icon != null) { Text("الافتراضية") }
+}
+if (status.isNotEmpty()) { Spacer(Modifier.height(12.dp)); Text(status, style = MaterialTheme.typography.bodySmall) }
+if (busy) { Spacer(Modifier.height(8.dp)); LinearProgressIndicator(progress = { progress.coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth()) }
+if (doneFile != null) Text("حُفظ في Outputs ← APK files", style = MaterialTheme.typography.bodySmall)
+} }, confirmButton = {
+if (doneFile != null) Button(onClick = { BuiltApkStore.install(context, doneFile!!) }) { Text("تثبيت") }
+else Button(enabled = !busy && appName.isNotBlank(), onClick = {
+busy = true; status = "بدء البناء…"
+scope.launch { try { val iconB64 = icon?.let { bmp -> val baos = ByteArrayOutputStream(); bmp.compress(Bitmap.CompressFormat.PNG, 100, baos); Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP) } ?: ""; doneFile = HtmlConvert.convertAndInstall(context, appName.trim(), html, iconB64) { st, pr -> status = st; progress = pr } } catch (e: Exception) { status = "خطأ: " + (e.message ?: e.toString()) }; busy = false }
+}) { Text("بناء APK") }
+}, dismissButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text("إغلاق") } })
+}
+
+object BuiltApkStore {
+fun dir(context: Context): File = File(context.filesDir, "apk_files").apply { mkdirs() }
+fun list(context: Context): List<File> = dir(context).listFiles { f -> f.extension.equals("apk", true) }?.sortedByDescending { it.lastModified() } ?: emptyList()
+fun install(context: Context, file: File) { val uri = FileProvider.getUriForFile(context, context.packageName + ".fileprovider", file); context.startActivity(Intent(Intent.ACTION_VIEW).apply { setDataAndType(uri, "application/vnd.android.package-archive"); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK) }) }
+fun share(context: Context, file: File) { val uri = FileProvider.getUriForFile(context, context.packageName + ".fileprovider", file); val send = Intent(Intent.ACTION_SEND).apply { type = "application/vnd.android.package-archive"; putExtra(Intent.EXTRA_STREAM, uri); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }; context.startActivity(Intent.createChooser(send, file.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+}
+
+@Composable
+fun BuiltApkSection() {
+val context = LocalContext.current
+var expanded by remember { mutableStateOf(false) }
+var refresh by remember { mutableIntStateOf(0) }
+val files = remember(expanded, refresh) { BuiltApkStore.list(context) }
+Card(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) { Column(modifier = Modifier.padding(14.dp)) {
+Row(modifier = Modifier.fillMaxWidth().clickable { expanded = !expanded }, verticalAlignment = Alignment.CenterVertically) {
+Text("📦", style = MaterialTheme.typography.titleLarge); Spacer(Modifier.width(10.dp))
+Column(modifier = Modifier.weight(1f)) { Text("APK files", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold); Text("ملفات APK المبنية · " + files.size, style = MaterialTheme.typography.bodySmall) }
+Text(if (expanded) "⌃" else "⌄", style = MaterialTheme.typography.titleLarge)
+}
+if (expanded) {
+Spacer(Modifier.height(8.dp))
+if (files.isEmpty()) Text("لا توجد ملفات APK بعد. افتح ملف HTML ثم اضغط «بناء APK».", style = MaterialTheme.typography.bodySmall)
+files.forEach { f ->
+Row(modifier = Modifier.fillMaxWidth().clickable { BuiltApkStore.install(context, f) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+Column(modifier = Modifier.weight(1f)) { Text(f.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold); Text(String.format(Locale.US, "%.1f MB", f.length() / 1048576.0) + " · " + SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date(f.lastModified())), style = MaterialTheme.typography.bodySmall) }
+TextButton(onClick = { BuiltApkStore.share(context, f) }) { Text("مشاركة") }
+TextButton(onClick = { f.delete(); refresh++ }) { Text("حذف") }
+}
+}
+}
+} }
 }
