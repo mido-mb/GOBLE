@@ -2,7 +2,7 @@
 const GOBLE_KNOWLEDGE = `
 
 [GOBLE APP KNOWLEDGE - authoritative, maker Mido]
-GOBLE is an Arabic-first AI assistant app made by Mido (صانعه Mido). Current app version 1.4 (Android versionCode 5, iPhone build 3). No usage counter is shown to users.
+GOBLE is an Arabic-first AI assistant app made by Mido (صانعه Mido). Current app version 1.4.3 (Android versionCode 5, iPhone build 3). No usage counter is shown to users.
 Platforms and downloads: Android APK and iPhone IPA are published in GitHub repo mido-mb/goble-downloads releases (latest v1.4: GOBLE.apk and GOBLE.ipa). Website: https://mido-mb.github.io (website is separate; app features may differ). Server/worker: https://goble.mido11mb.workers.dev . Updates: the app checks /version on the worker and prompts to download the new APK from goble-downloads. iPhone IPA is unsigned and installed via AltStore/SideStore signing with the user Apple ID (7-day free signing limit).
 Models in top model menu: GOBLE 1.2 (fast, everyday), GOBLE 1.5 (balanced, default), GOBLE 2.0 (strongest, slower), GOBLE OFFLINE (on-device, disabled until the offline model is downloaded).
 GOBLE OFFLINE: in Features/Tools (الميزات/الأدوات) there is a download button for the offline model inside the app: Qwen2.5-1.5B-Instruct Q4_K_M GGUF, 1.12 GB, Arabic-capable, runs with llama.cpp on the phone, context 2048, needs about 4GB RAM or more (iPhone 12 or newer recommended), 64-bit only. Download shows progress, can pause/resume and delete. After download choose GOBLE OFFLINE from the top model menu; chat then works without internet, streaming on device. Limits: much weaker than cloud models, no internet/search/images/files, slower, may make mistakes, Arabic is good for simple chat but not professional writing. Offline voice assistant: after model download select GOBLE OFFLINE and use voice; speech recognition prefers offline (Android may need the Arabic offline speech pack; iOS uses on-device recognition when available) and replies are spoken with device TTS.
@@ -45,7 +45,7 @@ async function handleExtra(req, env, url){
     if(!html || html.length > 1500000) return json({error:'html required, max 1.5MB'}, 400);
     const platform = b.platform === 'ios' ? 'ios' : 'android';
     const id = crypto.randomUUID();
-    , icon: typeof b.icon === "string" && b.icon.length < 700000 ? b.icon : "" \2
+    const job = {id, platform, name: typeof b.name === 'string' ? b.name.slice(0,80) : 'App', html, icon: typeof b.icon === "string" && b.icon.length < 700000 ? b.icon : ""};
     if(kv) await kv.put('convert:' + id, JSON.stringify(job), {expirationTtl: 86400});
     return json({ok:true, id, status:'pending'});
   }
