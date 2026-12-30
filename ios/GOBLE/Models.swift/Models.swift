@@ -302,9 +302,9 @@ enum GobleAPI {
         let (d, _) = try await URLSession.shared.data(for: req)
         guard let obj = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
               let id = obj["id"] as? String else { throw URLError(.badServerResponse) }
-        for _ in 0..<90 {
+        for _ in 0..<300 {
             try Task.checkCancellation()
-            try await Task.sleep(nanoseconds: 2_000_000_000)
+            try await Task.sleep(nanoseconds: 400_000_000)
             guard let url = URL(string: base + "/tasks/" + id),
                   let (pd, _) = try? await URLSession.shared.data(from: url),
                   let p = try? JSONSerialization.jsonObject(with: pd) as? [String: Any] else { continue }
