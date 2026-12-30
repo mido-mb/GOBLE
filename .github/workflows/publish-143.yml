@@ -1,44 +1,21 @@
-name: Remove iPhone version
+name: Publish 1.4.4 bump
 on:
   workflow_dispatch:
 permissions:
   contents: write
+  actions: write
 jobs:
-  remove:
+  bump:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Remove iOS code and references
+      - name: Bump version to 1.4.4
         run: |
           python3 - <<'PY'
-          import pathlib, re, shutil
+          import pathlib, re
           root = pathlib.Path('.')
-          # Delete iOS code folders and iOS-only files
-          for d in ['ios', 'iOS', 'iphone']:
-              p = root / d
-              if p.exists():
-                  shutil.rmtree(p); print('deleted dir', d)
-          for p in list(root.rglob('*')):
-              if '.git' in p.parts or '.github' in p.parts:
-                  continue
-              name = p.name.lower()
-              if p.is_file() and ('ios' in name or 'iphone' in name or name.endswith('.ipa')):
-                  p.unlink(); print('deleted file', p)
-          if pathlib.Path('PARITY_AUDIT.md').exists():
-              pathlib.Path('PARITY_AUDIT.md').unlink(); print('deleted PARITY_AUDIT.md')
-          skip_ext = {'.png','.jpg','.jpeg','.webp','.ico','.apk','.jar','.so','.bin','.gguf','.ttf','.otf','.woff','.woff2','.zip','.keystore','.jks'}
-          phrases = [
-              ('Android and iPhone', 'Android'),
-              ('Android or iPhone', 'Android'),
-              ('iPhone and Android', 'Android'),
-              ('iPhone or Android', 'Android'),
-              ('APK / IPA', 'APK'),
-              ('APK/IPA', 'APK'),
-              ('APK or IPA', 'APK'),
-              ('IPA / APK', 'APK'),
-              ('1.4.2', '1.4.3'),
-          ]
           changed = []
+          skip_ext = {'.png','.jpg','.jpeg','.webp','.ico','.apk','.jar','.so','.bin','.gguf','.ttf','.otf','.woff','.woff2','.zip','.keystore','.jks'}
           for p in root.rglob('*'):
               if not p.is_file() or '.git' in p.parts or '.github' in p.parts:
                   continue
@@ -49,23 +26,20 @@ jobs:
               except Exception:
                   continue
               o = s
-              if p.suffix.lower() in {'.html', '.md'} or p.name == '.gitignore':
-                  lines = s.splitlines(True)
-                  lines = [ln for ln in lines if not any(k in ln for k in ['ipaBtn', 'AltStore', '.ipa', 'phone_iphone', 'GOBLE.ipa'])]
-                  s = ''.join(lines)
-              for a, b in phrases:
-                  s = s.replace(a, b)
+              s = s.replace('1.4.3', '1.4.4')
+              s = re.sub(r'((?:VERSION_CODE|version_code|latestVersionCode|versionCode)\s*[:=]\s*)8\b', r'\g<1>9', s)
               if s != o:
                   p.write_text(s, encoding='utf-8'); changed.append(str(p))
           print('changed:', changed)
           PY
-          echo '--- remaining iOS references (excluding .git/.github) ---'
-          grep -RInE 'iPhone|AltStore|\.ipa|\bios\b|آيفون' --exclude-dir=.git --exclude-dir=.github . | head -n 200 || true
-      - name: Commit and push
+      - name: Commit, push and trigger build
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A -- ':!.github'
           git diff --cached --stat
-          git commit -m "Remove iPhone version, keep Android app, website and server" || echo 'nothing to commit'
+          git commit -m "GOBLE 1.4.4: visual contrast and theme refinement" || echo 'nothing to commit'
           git push
+          gh workflow run build.yml --ref main
