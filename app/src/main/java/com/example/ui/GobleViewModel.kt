@@ -26,6 +26,9 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
+import com.example.domain.action.GobleAppAction
+import com.example.domain.action.GobleAppController
+import com.example.domain.action.GobleUiAction
 import com.example.domain.model.AccentPreset
 import com.example.domain.model.AppUpdateInfo
 import com.example.domain.model.ChatSection
@@ -44,9 +47,12 @@ import com.example.domain.provider.StreamEvent
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
@@ -64,7 +70,11 @@ class GobleViewModel(
 ) : AndroidViewModel(application) {
 
     val preferences: StateFlow<GoblePreferences> = repository.preferences
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), GoblePreferences())
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            com.example.ui.theme.GobleFastThemePrefs.read(application).applyTo(GoblePreferences()),
+        )
 
     val sessions: StateFlow<List<SessionEntity>> = repository.sessions
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -159,6 +169,9 @@ class GobleViewModel(
 
     private val _snackbar = MutableStateFlow<String?>(null)
     val snackbar: StateFlow<String?> = _snackbar.asStateFlow()
+
+    private val _uiActions = MutableSharedFlow<GobleUiAction>(extraBufferCapacity = 8)
+    val uiActions: SharedFlow<GobleUiAction> = _uiActions.asSharedFlow()
 
     // Phase 9 states
     private val _spreadsheetAnalysis = MutableStateFlow<SpreadsheetAnalysis?>(null)
@@ -354,6 +367,22 @@ class GobleViewModel(
             .onFailure { _snackbar.value = it.message ?: "تعذر معالجة الصورة" }
     }
 
+    fun sendCameraBitmapImmediately(
+        bitmap: Bitmap,
+        onSessionReady: ((Long) -> Unit)? = null,
+    ) = viewModelScope.launch {
+        AttachmentProcessor.processCameraBitmap(getApplication(), bitmap)
+            .onSuccess { attachment ->
+                _pendingAttachment.value = attachment
+                val prompt = _draftText.value.trim().ifBlank { "حلّل وصف هذه الصورة بإيجاز ووضوح." }
+                sendPrompt(
+                    overrideText = prompt,
+                    onSessionReady = onSessionReady,
+                )
+            }
+            .onFailure { _snackbar.value = it.message ?: "تعذر معالجة الصورة" }
+    }
+
     fun attachDocument(uri: Uri) = viewModelScope.launch {
         AttachmentProcessor.processDocumentUri(getApplication(), uri)
             .onSuccess { _pendingAttachment.value = it }
@@ -514,11 +543,50 @@ class GobleViewModel(
         repository.preferencesRepository.setWebSearchEnabled(enabled)
     }
 
+    fun executeAppActions(
+        actions: List<GobleAppAction>,
+        notify: Boolean = true,
+    ) {
+        if (actions.isEmpty()) return
+        actions.distinct().forEach { action ->
+            when (action) {
+                is GobleAppAction.SetTheme -> setThemeMode(action.mode)
+                is GobleAppAction.SetAccent -> setAccentPreset(action.preset)
+                is GobleAppAction.SetCustomAccent -> setCustomAccentHex(action.hex)
+                is GobleAppAction.SetResponseStyle -> setResponseStyle(action.style)
+                is GobleAppAction.SetFontScale -> setFontScale(action.scale)
+                is GobleAppAction.SetMotionMode -> setMotionMode(action.mode)
+                is GobleAppAction.SetModel -> setModelName(action.modelId)
+                is GobleAppAction.ToggleMemory -> setMemoryEnabled(action.enabled)
+                is GobleAppAction.ToggleWebSearch -> setWebSearchEnabled(action.enabled)
+                is GobleAppAction.ToggleBiometric -> setBiometricEnabled(action.enabled)
+                is GobleAppAction.ToggleAmbient -> setAmbientEffectsEnabled(action.enabled)
+                is GobleAppAction.ToggleSound -> setSoundEffectsEnabled(action.enabled)
+                is GobleAppAction.SetUserName -> setUserName(action.name)
+                is GobleAppAction.Navigate -> _uiActions.tryEmit(GobleUiAction.Navigate(action.route))
+                is GobleAppAction.StartNewChat -> {
+                    startNewChat(action.temporary)
+                    _uiActions.tryEmit(GobleUiAction.Navigate("home"))
+                }
+                is GobleAppAction.AddMemory -> addMemory(action.content)
+                is GobleAppAction.AddReminder -> addReminder(action.title, action.minutes)
+                GobleAppAction.CheckForUpdate -> checkForUpdate(silent = false)
+                GobleAppAction.OpenCamera -> _uiActions.tryEmit(GobleUiAction.OpenCamera)
+                GobleAppAction.OpenVoice -> _uiActions.tryEmit(GobleUiAction.OpenVoice)
+            }
+        }
+        if (notify) {
+            val summary = GobleAppController.describeActionsAr(actions)
+            if (summary.isNotBlank()) _snackbar.value = summary
+        }
+    }
+
     // Send & SSE Stream
     fun sendPrompt(
         overrideText: String? = null,
         onSessionReady: ((Long) -> Unit)? = null,
         onVoiceReply: ((String) -> Unit)? = null,
+        onVoiceSentence: ((text: String, isFirst: Boolean, isFinal: Boolean) -> Unit)? = null,
     ) {
         val text = (overrideText ?: _draftText.value).trim()
         val attachment = _pendingAttachment.value
@@ -578,6 +646,11 @@ class GobleViewModel(
                 )
             }
 
+            val localActions = GobleAppController.parseLocalIntents(text)
+            if (localActions.isNotEmpty()) {
+                executeAppActions(localActions, notify = true)
+            }
+
             if (prefs.demoModeEnabled || !prefs.isServerConfigured) {
                 if (!prefs.demoModeEnabled) {
                     _generationState.value = GenerationState.Error(
@@ -593,7 +666,11 @@ class GobleViewModel(
                     demoBuf.append(delta)
                     _generationState.value = GenerationState.Streaming(sessionId, demoBuf.toString())
                 }
-                val finalDemo = demoBuf.toString().trim()
+                val finalDemo = if (localActions.isNotEmpty()) {
+                    "تم تنفيذ طلبك فوراً: ${GobleAppController.describeActionsAr(localActions)}."
+                } else {
+                    demoBuf.toString().trim()
+                }
                 if (finalDemo.isNotEmpty()) {
                     if (isTemp) {
                         _temporaryMessages.value = _temporaryMessages.value + MessageEntity(
@@ -608,7 +685,11 @@ class GobleViewModel(
                             repository.saveArtifact(it)
                         }
                     }
-                    onVoiceReply?.invoke(finalDemo)
+                    if (onVoiceSentence != null) {
+                        onVoiceSentence.invoke(finalDemo, true, true)
+                    } else {
+                        onVoiceReply?.invoke(finalDemo)
+                    }
                 }
                 _generationState.value = GenerationState.Idle
                 return@launch
@@ -629,7 +710,9 @@ class GobleViewModel(
                 sessionId = sessionId,
                 isTemp = isTemp,
                 turns = turns,
+                alreadyExecutedActions = localActions.toSet(),
                 onVoiceReply = onVoiceReply,
+                onVoiceSentence = onVoiceSentence,
             )
         }
     }
@@ -638,7 +721,9 @@ class GobleViewModel(
         sessionId: Long,
         isTemp: Boolean,
         turns: List<ChatTurn>,
+        alreadyExecutedActions: Set<GobleAppAction> = emptySet(),
         onVoiceReply: ((String) -> Unit)? = null,
+        onVoiceSentence: ((text: String, isFirst: Boolean, isFinal: Boolean) -> Unit)? = null,
     ) {
         _generationState.value = GenerationState.Connecting
         val prefs = preferences.value
@@ -652,13 +737,28 @@ class GobleViewModel(
         )
 
         val accumulated = StringBuilder()
+        var spokenCursor = 0
+        var sentFirstVoiceChunk = false
         var truncated = false
 
         repository.streamAssistantReply(sysInst, turns).collect { event ->
             when (event) {
                 is StreamEvent.Delta -> {
                     accumulated.append(event.text)
-                    _generationState.value = GenerationState.Streaming(sessionId, accumulated.toString())
+                    val visibleCurrent = GobleAppController.stripActionTagsForDisplay(accumulated.toString())
+                    _generationState.value = GenerationState.Streaming(sessionId, visibleCurrent)
+                    if (onVoiceSentence != null && visibleCurrent.length - spokenCursor >= 18) {
+                        val slice = visibleCurrent.substring(spokenCursor)
+                        val boundaryIdx = slice.indexOfFirst { it == '.' || it == '؟' || it == '!' || it == '\n' }
+                        if (boundaryIdx >= 0) {
+                            val sentence = slice.substring(0, boundaryIdx + 1).trim()
+                            spokenCursor += boundaryIdx + 1
+                            if (sentence.isNotEmpty()) {
+                                onVoiceSentence.invoke(sentence, !sentFirstVoiceChunk, false)
+                                sentFirstVoiceChunk = true
+                            }
+                        }
+                    }
                 }
                 is StreamEvent.QuotaUpdated -> {
                     repository.preferencesRepository.setRemainingQuota(event.remaining)
@@ -668,7 +768,14 @@ class GobleViewModel(
                     if (event.remaining != null) {
                         repository.preferencesRepository.setRemainingQuota(event.remaining)
                     }
-                    val finalText = accumulated.toString().trim()
+                    val (cleanFinal, tagActions) = GobleAppController.extractAndStripActionTags(accumulated.toString())
+                    val newActions = tagActions.filterNot { it in alreadyExecutedActions }
+                    if (newActions.isNotEmpty()) {
+                        executeAppActions(newActions, notify = true)
+                    }
+                    val finalText = cleanFinal.ifBlank {
+                        if (newActions.isNotEmpty()) "تم تنفيذ الأمر: ${GobleAppController.describeActionsAr(newActions)}" else ""
+                    }
                     if (finalText.isNotEmpty()) {
                         if (isTemp) {
                             _temporaryMessages.value = _temporaryMessages.value + MessageEntity(
@@ -690,12 +797,19 @@ class GobleViewModel(
                                 repository.saveArtifact(it)
                             }
                         }
-                        onVoiceReply?.invoke(finalText)
+                        if (onVoiceSentence != null) {
+                            val tail = if (spokenCursor < finalText.length) finalText.substring(spokenCursor).trim() else ""
+                            onVoiceSentence.invoke(tail, !sentFirstVoiceChunk, true)
+                        } else {
+                            onVoiceReply?.invoke(finalText)
+                        }
+                    } else if (onVoiceSentence != null) {
+                        onVoiceSentence.invoke("", !sentFirstVoiceChunk, true)
                     }
                     _generationState.value = GenerationState.Idle
                 }
                 is StreamEvent.Failed -> {
-                    val partial = accumulated.toString().trim()
+                    val partial = GobleAppController.stripActionTagsForDisplay(accumulated.toString()).trim()
                     if (partial.isNotEmpty() && !isTemp) {
                         repository.addMessage(sessionId, "assistant", partial, isTruncated = true)
                     }

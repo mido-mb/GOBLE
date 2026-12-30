@@ -66,16 +66,36 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material.icons.rounded.Autorenew
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.example.R
 import com.example.data.local.ReminderEntity
 import com.example.domain.model.ResearchStep
 import com.example.domain.model.SpreadsheetAnalysis
+import com.example.ui.components.GobleLogoMark
 import com.example.ui.components.GobleMarkdownText
 import com.example.ui.components.GobleVoiceOrb
+import com.example.ui.components.ShimmerText
 import com.example.ui.components.VoiceOrbState
+import com.example.ui.theme.GobleFeedbackEvent
 import com.example.ui.theme.LocalGobleColors
 import com.example.ui.theme.gobleEnter
 import com.example.ui.theme.goblePressScale
+import com.example.ui.theme.rememberGobleFeedback
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -92,6 +112,9 @@ fun GobleToolsScreen(
     isThinkingVoice: Boolean = false,
     voiceAmplitude: Float = 0f,
     partialTranscript: String,
+    liveVoiceCaption: String = "",
+    continuousVoice: Boolean = true,
+    onToggleContinuousVoice: () -> Unit = {},
     onStartLiveVoice: () -> Unit,
     onStopLiveVoice: () -> Unit,
     onLaunchPrompt: (String) -> Unit,
@@ -247,66 +270,20 @@ fun GobleToolsScreen(
 
     when (activeTool) {
         "voice" -> {
-            AlertDialog(
-                onDismissRequest = {
+            FullScreenLiveVoiceOverlay(
+                isListening = isListeningVoice,
+                isThinking = isThinkingVoice,
+                isSpeaking = isSpeakingVoice,
+                amplitude = voiceAmplitude,
+                partialTranscript = partialTranscript,
+                liveCaption = liveVoiceCaption,
+                continuousVoice = continuousVoice,
+                onToggleContinuous = onToggleContinuousVoice,
+                onStart = onStartLiveVoice,
+                onStopOrInterrupt = onStopLiveVoice,
+                onClose = {
                     onStopLiveVoice()
                     activeTool = null
-                },
-                title = { Text(stringResource(R.string.tool_live_voice)) },
-                text = {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
-                    ) {
-                        val orbState = when {
-                            isListeningVoice -> VoiceOrbState.LISTENING
-                            isThinkingVoice -> VoiceOrbState.THINKING
-                            isSpeakingVoice -> VoiceOrbState.SPEAKING
-                            else -> VoiceOrbState.IDLE
-                        }
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .size(136.dp)
-                                .goblePressScale()
-                                .clip(CircleShape)
-                                .clickable {
-                                    if (isListeningVoice || isSpeakingVoice) onStopLiveVoice()
-                                    else onStartLiveVoice()
-                                },
-                        ) {
-                            GobleVoiceOrb(
-                                state = orbState,
-                                amplitude = voiceAmplitude,
-                                size = 136.dp,
-                            )
-                            Icon(
-                                imageVector = if (isListeningVoice || isSpeakingVoice) Icons.Rounded.Stop else Icons.Rounded.Mic,
-                                contentDescription = stringResource(R.string.voice_dictate),
-                                tint = if (orbState == VoiceOrbState.LISTENING || orbState == VoiceOrbState.SPEAKING) {
-                                    LocalGobleColors.current.onAccent
-                                } else {
-                                    LocalGobleColors.current.accent
-                                },
-                                modifier = Modifier.size(32.dp),
-                            )
-                        }
-                        Text(
-                            text = when {
-                                isListeningVoice -> partialTranscript.ifBlank { stringResource(R.string.voice_listening) }
-                                isThinkingVoice -> "يفكر…"
-                                isSpeakingVoice -> "GOBLE يتحدث… اضغط للمقاطعة والتحدث"
-                                else -> "اضغط على الكرة الصوتية للتحدث مباشرة مع GOBLE"
-                            },
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    }
-                },
-                confirmButton = {
-                    TextButton(onClick = { onStopLiveVoice(); activeTool = null }) {
-                        Text(stringResource(R.string.action_close))
-                    }
                 },
             )
         }
@@ -660,6 +637,317 @@ private fun SpreadsheetReportCard(
                             size = Size(barW, h),
                             cornerRadius = CornerRadius(6f, 6f),
                         )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FullScreenLiveVoiceOverlay(
+    isListening: Boolean,
+    isThinking: Boolean,
+    isSpeaking: Boolean,
+    amplitude: Float,
+    partialTranscript: String,
+    liveCaption: String,
+    continuousVoice: Boolean,
+    onToggleContinuous: () -> Unit,
+    onStart: () -> Unit,
+    onStopOrInterrupt: () -> Unit,
+    onClose: () -> Unit,
+) {
+    val tokens = LocalGobleColors.current
+    val feedback = rememberGobleFeedback()
+
+    val orbState = when {
+        isListening -> VoiceOrbState.LISTENING
+        isThinking -> VoiceOrbState.THINKING
+        isSpeaking -> VoiceOrbState.SPEAKING
+        else -> VoiceOrbState.IDLE
+    }
+
+    val statusText = when (orbState) {
+        VoiceOrbState.LISTENING -> "يستمع إليك…"
+        VoiceOrbState.THINKING -> "يفكر…"
+        VoiceOrbState.SPEAKING -> "GOBLE يتحدث"
+        VoiceOrbState.IDLE -> "محادثة صوتية"
+    }
+
+    val captionText = when (orbState) {
+        VoiceOrbState.LISTENING -> partialTranscript.ifBlank { "تحدث الآن… أنا أسمعك" }
+        VoiceOrbState.THINKING -> "جارٍ تجهيز الرد بسرعة…"
+        VoiceOrbState.SPEAKING -> liveCaption.ifBlank { "GOBLE يتحدث إليك الآن" }
+        VoiceOrbState.IDLE -> "اضغط على الكرة أو زر الميكروفون للبدء فوراً"
+    }
+
+    Dialog(
+        onDismissRequest = onClose,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+            dismissOnBackPress = true,
+            dismissOnClickOutside = false,
+        ),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            tokens.background,
+                            tokens.surface,
+                            tokens.background,
+                        ),
+                    ),
+                )
+                .windowInsetsPadding(WindowInsets.statusBars)
+                .windowInsetsPadding(WindowInsets.navigationBars)
+                .testTag("live_voice_fullscreen"),
+        ) {
+            // Top bar: Prominent Close/Exit button at top + Live Status Pill
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.TopCenter)
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = tokens.surfaceAlt,
+                    border = BorderStroke(1.dp, tokens.border),
+                    modifier = Modifier
+                        .size(48.dp)
+                        .goblePressScale()
+                        .clip(CircleShape)
+                        .clickable {
+                            feedback.perform(GobleFeedbackEvent.TAP)
+                            onClose()
+                        }
+                        .testTag("live_voice_top_close"),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = stringResource(R.string.action_close),
+                            tint = tokens.textPrimary,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = tokens.surfaceAlt.copy(alpha = 0.9f),
+                    border = BorderStroke(
+                        1.dp,
+                        if (orbState == VoiceOrbState.IDLE) tokens.border else tokens.accent.copy(alpha = 0.55f),
+                    ),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    when (orbState) {
+                                        VoiceOrbState.LISTENING -> tokens.success
+                                        VoiceOrbState.SPEAKING -> tokens.accent
+                                        VoiceOrbState.THINKING -> tokens.warning
+                                        VoiceOrbState.IDLE -> tokens.textSecondary
+                                    },
+                                ),
+                        )
+                        Text(
+                            text = statusText,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = tokens.textPrimary,
+                        )
+                    }
+                }
+
+                Surface(
+                    shape = CircleShape,
+                    color = tokens.surfaceAlt,
+                    border = BorderStroke(1.dp, tokens.border),
+                    modifier = Modifier.size(48.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        GobleLogoMark(size = 24.dp)
+                    }
+                }
+            }
+
+            // Centerpiece: Massive Living AI Orb + Live Transcript / Reply Caption
+            Column(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(28.dp),
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(264.dp)
+                        .goblePressScale()
+                        .clip(CircleShape)
+                        .clickable {
+                            feedback.perform(GobleFeedbackEvent.TAP)
+                            if (isListening || isSpeaking || isThinking) onStopOrInterrupt()
+                            else onStart()
+                        }
+                        .testTag("live_voice_orb_button"),
+                ) {
+                    GobleVoiceOrb(
+                        state = orbState,
+                        amplitude = amplitude,
+                        size = 264.dp,
+                    )
+                }
+
+                AnimatedContent(
+                    targetState = orbState to captionText,
+                    transitionSpec = { fadeIn() togetherWith fadeOut() },
+                    label = "live_voice_caption",
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 72.dp),
+                ) { (state, text) ->
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        if (state == VoiceOrbState.THINKING) {
+                            ShimmerText(
+                                text = text,
+                                style = MaterialTheme.typography.titleMedium,
+                            )
+                        } else {
+                            Text(
+                                text = text,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = if (state == VoiceOrbState.IDLE) tokens.textSecondary else tokens.textPrimary,
+                                textAlign = TextAlign.Center,
+                                maxLines = 4,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Bottom Floating Action Deck
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp, vertical = 28.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Text(
+                    text = when (orbState) {
+                        VoiceOrbState.SPEAKING -> "اضغط للمقاطعة والتحدث فوراً"
+                        VoiceOrbState.LISTENING -> "اضغط للإيقاف المؤقت"
+                        VoiceOrbState.THINKING -> "اضغط لإلغاء الرد"
+                        VoiceOrbState.IDLE -> "محادثة فورية بدون انتظار"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = tokens.textSecondary,
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    // Continuous hands-free mode toggle
+                    Surface(
+                        shape = CircleShape,
+                        color = if (continuousVoice) tokens.accentSoft else tokens.surfaceAlt,
+                        border = BorderStroke(
+                            1.dp,
+                            if (continuousVoice) tokens.accent.copy(alpha = 0.6f) else tokens.border,
+                        ),
+                        modifier = Modifier
+                            .size(56.dp)
+                            .goblePressScale()
+                            .clip(CircleShape)
+                            .clickable {
+                                feedback.perform(GobleFeedbackEvent.TAP)
+                                onToggleContinuous()
+                            }
+                            .testTag("live_voice_continuous_toggle"),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.Autorenew,
+                                contentDescription = "الاستماع التلقائي المستمر",
+                                tint = if (continuousVoice) tokens.accent else tokens.textSecondary,
+                                modifier = Modifier.size(24.dp),
+                            )
+                        }
+                    }
+
+                    // Primary Mic / Interrupt sphere button
+                    Surface(
+                        shape = CircleShape,
+                        color = if (isListening || isSpeaking) tokens.accent else tokens.textPrimary,
+                        modifier = Modifier
+                            .size(72.dp)
+                            .goblePressScale()
+                            .clip(CircleShape)
+                            .clickable {
+                                feedback.perform(GobleFeedbackEvent.SEND)
+                                if (isListening || isSpeaking || isThinking) onStopOrInterrupt()
+                                else onStart()
+                            }
+                            .testTag("live_voice_primary_action"),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = if (isListening || isSpeaking || isThinking) Icons.Rounded.Stop else Icons.Rounded.Mic,
+                                contentDescription = stringResource(R.string.voice_dictate),
+                                tint = if (isListening || isSpeaking) tokens.onAccent else tokens.background,
+                                modifier = Modifier.size(30.dp),
+                            )
+                        }
+                    }
+
+                    // Bottom Exit shortcut button
+                    Surface(
+                        shape = CircleShape,
+                        color = tokens.error.copy(alpha = 0.14f),
+                        border = BorderStroke(1.dp, tokens.error.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .size(56.dp)
+                            .goblePressScale()
+                            .clip(CircleShape)
+                            .clickable {
+                                feedback.perform(GobleFeedbackEvent.DELETE)
+                                onClose()
+                            }
+                            .testTag("live_voice_bottom_exit"),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = stringResource(R.string.action_close),
+                                tint = tokens.error,
+                                modifier = Modifier.size(24.dp),
+                            )
+                        }
                     }
                 }
             }

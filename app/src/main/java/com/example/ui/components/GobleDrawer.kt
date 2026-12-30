@@ -412,6 +412,19 @@ private fun GobleDrawerBody(
                 )
             }
         }
+        Text(
+            text = stringResource(R.string.footer_signature),
+            style = MaterialTheme.typography.labelSmall.copy(
+                letterSpacing = 2.sp,
+                fontWeight = FontWeight.Medium,
+            ),
+            color = colors.textSecondary.copy(alpha = 0.65f),
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 0.dp, bottom = 10.dp)
+                .testTag("drawer_footer_signature"),
+        )
     }
 }
 

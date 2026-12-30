@@ -149,31 +149,42 @@ fun GobleBackgroundSettingsCard(preferences: GoblePreferences, onSetBackgrounds:
             onSetBackgrounds(preferences.homeBackgroundUri, uri.toString(), isVideo)
         }
     }
-    Card(shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow), modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Text(text = "الخلفيات", style = MaterialTheme.typography.titleMedium)
+    val tokens = com.example.ui.theme.LocalGobleColors.current
+    androidx.compose.material3.Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = tokens.surface,
+        border = androidx.compose.foundation.BorderStroke(1.dp, tokens.border),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(text = "الخلفيات المخصصة", style = MaterialTheme.typography.titleSmall, color = tokens.textPrimary)
+            Text(
+                text = "فيديو كخلفية للشاشة الرئيسية، وفيديو أو صورة كخلفية للدردشة. يعمل الفيديو بدون صوت ويتوقف عند مغادرة الشاشة.",
+                style = MaterialTheme.typography.bodySmall,
+                color = tokens.textSecondary,
+            )
             Spacer(modifier = Modifier.height(4.dp))
-            Text(text = "فيديو كخلفية للشاشة الرئيسية، وفيديو أو صورة كخلفية للدردشة. الفيديو يعمل بدون صوت ويتكرر، ويتوقف مؤقتا عند مغادرة الشاشة.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(modifier = Modifier.height(16.dp))
-            Text(text = "خلفية الشاشة الرئيسية (فيديو)", style = MaterialTheme.typography.titleSmall)
-            Spacer(modifier = Modifier.height(8.dp))
+            Text(text = "خلفية الشاشة الرئيسية (فيديو)", style = MaterialTheme.typography.labelLarge, color = tokens.textSecondary)
             BackgroundPreview(preferences.homeBackgroundUri, true, "الخلفية الافتراضية")
-            Spacer(modifier = Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { homeLauncher.launch(arrayOf("video/*")) }) { Text("اختيار فيديو") }
+                Button(shape = RoundedCornerShape(12.dp), onClick = { homeLauncher.launch(arrayOf("video/*")) }) { Text("اختيار فيديو") }
                 if (preferences.homeBackgroundUri.isNotBlank()) {
-                    OutlinedButton(onClick = { onSetBackgrounds("", preferences.chatBackgroundUri, preferences.chatBackgroundIsVideo) }) { Text("إزالة") }
+                    OutlinedButton(
+                        shape = RoundedCornerShape(12.dp),
+                        onClick = { onSetBackgrounds("", preferences.chatBackgroundUri, preferences.chatBackgroundIsVideo) },
+                    ) { Text("إزالة") }
                 }
             }
-            Spacer(modifier = Modifier.height(20.dp))
-            Text(text = "خلفية الدردشة (فيديو أو صورة)", style = MaterialTheme.typography.titleSmall)
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(text = "خلفية الدردشة (فيديو أو صورة)", style = MaterialTheme.typography.labelLarge, color = tokens.textSecondary)
             BackgroundPreview(preferences.chatBackgroundUri, preferences.chatBackgroundIsVideo, "الخلفية الافتراضية")
-            Spacer(modifier = Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { chatLauncher.launch(arrayOf("video/*", "image/*")) }) { Text("اختيار فيديو أو صورة") }
+                Button(shape = RoundedCornerShape(12.dp), onClick = { chatLauncher.launch(arrayOf("video/*", "image/*")) }) { Text("اختيار فيديو أو صورة") }
                 if (preferences.chatBackgroundUri.isNotBlank()) {
-                    OutlinedButton(onClick = { onSetBackgrounds(preferences.homeBackgroundUri, "", false) }) { Text("إزالة") }
+                    OutlinedButton(
+                        shape = RoundedCornerShape(12.dp),
+                        onClick = { onSetBackgrounds(preferences.homeBackgroundUri, "", false) },
+                    ) { Text("إزالة") }
                 }
             }
         }

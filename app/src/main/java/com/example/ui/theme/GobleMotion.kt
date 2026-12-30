@@ -62,8 +62,8 @@ object GobleMotion {
     const val SPRING_DAMPING = 0.8f
     const val SPRING_STIFFNESS = 400f
     const val THEME_REVEAL_MS = 450
-    const val SPLASH_DRAW_MS = 700
-    const val SPLASH_HOLD_MS = 320L
+    const val SPLASH_DRAW_MS = 920
+    const val SPLASH_HOLD_MS = 380L
     const val AMBIENT_CYCLE_MS = 14_000
     const val SHIMMER_CYCLE_MS = 1_300
     const val THINK_SPIN_MS = 1_400

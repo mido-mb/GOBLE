@@ -15,6 +15,7 @@ import com.example.domain.model.GoblePreferences
 import com.example.domain.model.MotionMode
 import com.example.domain.model.ResponseStyle
 import com.example.domain.model.ThemeMode
+import com.example.ui.theme.GobleFastThemePrefs
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -48,14 +49,19 @@ class GoblePreferencesRepository(private val context: Context) {
 
     val preferences: Flow<GoblePreferences> = context.gobleDataStore.data.map { prefs ->
         val encrypted = prefs[Keys.ENCRYPTED_TOKEN].orEmpty()
+        val resolvedTheme = ThemeMode.fromId(prefs[Keys.THEME_MODE])
+        val resolvedAccent = AccentPreset.fromId(prefs[Keys.ACCENT_PRESET])
+        val resolvedHex = prefs[Keys.CUSTOM_ACCENT_HEX].orEmpty().ifBlank { "#FE6217" }
+        GobleFastThemePrefs.saveThemeMode(context, resolvedTheme)
+        GobleFastThemePrefs.saveAccent(context, resolvedAccent, resolvedHex)
         GoblePreferences(
             userName = prefs[Keys.USER_NAME].orEmpty(),
             serverUrl = "https://goble.mido11mb.workers.dev",
             modelName = prefs[Keys.MODEL_NAME].orEmpty().ifBlank { "gemini-2.5-flash" },
             hasActivationToken = true,
-            themeMode = ThemeMode.fromId(prefs[Keys.THEME_MODE]),
-            accentPreset = AccentPreset.fromId(prefs[Keys.ACCENT_PRESET]),
-            customAccentHex = prefs[Keys.CUSTOM_ACCENT_HEX].orEmpty().ifBlank { "#5B5BD6" },
+            themeMode = resolvedTheme,
+            accentPreset = resolvedAccent,
+            customAccentHex = resolvedHex,
             responseStyle = ResponseStyle.fromId(prefs[Keys.RESPONSE_STYLE]),
             fontScale = (prefs[Keys.FONT_SCALE] ?: 1.0f).coerceIn(0.85f, 1.35f),
             biometricEnabled = prefs[Keys.BIOMETRIC_ENABLED] ?: false,
@@ -67,9 +73,9 @@ class GoblePreferencesRepository(private val context: Context) {
             motionMode = MotionMode.fromId(prefs[Keys.MOTION_MODE]),
             ambientEffectsEnabled = prefs[Keys.AMBIENT_EFFECTS_ENABLED] ?: true,
             soundEffectsEnabled = prefs[Keys.SOUND_EFFECTS_ENABLED] ?: false,
-                homeBackgroundUri = prefs[Keys.HOME_BACKGROUND].orEmpty(),
-                chatBackgroundUri = prefs[Keys.CHAT_BACKGROUND].orEmpty(),
-                chatBackgroundIsVideo = prefs[Keys.CHAT_BACKGROUND_VIDEO] ?: false,
+            homeBackgroundUri = prefs[Keys.HOME_BACKGROUND].orEmpty(),
+            chatBackgroundUri = prefs[Keys.CHAT_BACKGROUND].orEmpty(),
+            chatBackgroundIsVideo = prefs[Keys.CHAT_BACKGROUND_VIDEO] ?: false,
         )
     }
 
@@ -100,10 +106,12 @@ class GoblePreferencesRepository(private val context: Context) {
     }
 
     suspend fun setAccentPreset(preset: AccentPreset) {
+        GobleFastThemePrefs.saveAccent(context, preset)
         context.gobleDataStore.edit { it[Keys.ACCENT_PRESET] = preset.id }
     }
 
     suspend fun setCustomAccentHex(hex: String) {
+        GobleFastThemePrefs.saveAccent(context, AccentPreset.CUSTOM, hex)
         context.gobleDataStore.edit {
             it[Keys.CUSTOM_ACCENT_HEX] = hex.trim()
             it[Keys.ACCENT_PRESET] = AccentPreset.CUSTOM.id
@@ -139,6 +147,7 @@ class GoblePreferencesRepository(private val context: Context) {
     }
 
     suspend fun setThemeMode(mode: ThemeMode) {
+        GobleFastThemePrefs.saveThemeMode(context, mode)
         context.gobleDataStore.edit { it[Keys.THEME_MODE] = mode.id }
     }
 

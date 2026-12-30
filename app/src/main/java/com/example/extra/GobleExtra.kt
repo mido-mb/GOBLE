@@ -24,6 +24,7 @@ import android.content.Context
 import android.content.Intent
 import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -39,6 +40,7 @@ import com.example.data.local.GoblePreferencesRepository
 import com.example.domain.provider.ChatTurn
 import com.example.domain.provider.StreamEvent
 import com.example.domain.model.MotionMode
+import com.example.ui.theme.LocalGobleColors
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import java.io.File
@@ -95,7 +97,7 @@ fun preload(context: Context) {
 val f = modelFile ?: return
 if (!f.exists() || preloadedPath == f.absolutePath || !LlamaBridge.loaded) return
 preloadedPath = f.absolutePath
-scope.launch { delay(1200); try { LlamaBridge.nativePreload(f.absolutePath) } catch (e: Throwable) { preloadedPath = "" } }
+scope.launch { delay(150); try { LlamaBridge.nativePreload(f.absolutePath) } catch (e: Throwable) { preloadedPath = "" } }
 }
 fun download(context: Context, fast: Boolean = fastSelected(context)) {
 if (state.value.downloading) return
@@ -142,10 +144,10 @@ fun offlineStream(history: List<ChatTurn>): Flow<StreamEvent> = callbackFlow {
     if (file == null || !file.exists()) { trySend(StreamEvent.Delta("نموذج GOBLE OFFLINE غير منزّل بعد. نزّله من قسم الميزات/الأدوات أولًا.")); close(); return@callbackFlow }
     if (!LlamaBridge.loaded) { trySend(StreamEvent.Delta("محرك التشغيل دون اتصال غير متاح على هذا الجهاز (يلزم معالج 64-bit).")); close(); return@callbackFlow }
     val sb = StringBuilder()
-    sb.append("<|im_start|>system\nأنت GOBLE OFFLINE، مساعد يعمل على الجهاز. أجب باختصار ووضوح وبنفس لغة المستخدم.<|im_end|>\n")
-    history.takeLast(4).forEach { m ->
+    sb.append("<|im_start|>system\nأنت GOBLE OFFLINE. أجب باختصار شديد وسرعة وبنفس لغة المستخدم.<|im_end|>\n")
+    history.takeLast(2).forEach { m ->
         val role = if (m.role == "user") "user" else "assistant"
-        sb.append("<|im_start|>").append(role).append("\n").append(m.text.take(1200)).append("<|im_end|>\n")
+        sb.append("<|im_start|>").append(role).append("\n").append(m.text.take(600)).append("<|im_end|>\n")
     }
     sb.append("<|im_start|>assistant\n")
     val job = launch(Dispatchers.IO) {
@@ -288,51 +290,103 @@ object HtmlConvert {
 }
 
 @Composable
-fun OfflineModelCard() {
-val context = LocalContext.current
-LaunchedEffect(Unit) { OfflineModelManager.init(context) }
-val st by OfflineModelManager.state.collectAsState()
-Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) { Column(modifier = Modifier.padding(16.dp)) {
-Text("GOBLE OFFLINE — نموذج دون إنترنت", style = MaterialTheme.typography.titleMedium)
-Text("السريع 0.5B (0.49GB) موصى به للهواتف الضعيفة: ردود أسرع بكثير. الجودة 1.5B (1.12GB) أذكى لكن أبطأ.", style = MaterialTheme.typography.bodySmall)
-Spacer(Modifier.height(8.dp))
-Row {
-FilterChip(selected = st.fastSelected, onClick = { OfflineModelManager.setFast(context, true) }, label = { Text("⚡ سريع 0.5B" + if (st.fastReady) " ✓" else "") })
-Spacer(Modifier.width(8.dp))
-FilterChip(selected = !st.fastSelected, onClick = { OfflineModelManager.setFast(context, false) }, label = { Text("جودة 1.5B" + if (st.qualityReady) " ✓" else "") })
-}
-Spacer(Modifier.height(8.dp))
-if (st.downloading || st.progress > 0f) LinearProgressIndicator(progress = { st.progress.coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
-if (st.message.isNotEmpty()) Text(st.message, style = MaterialTheme.typography.bodySmall)
-Row {
-val needDownload = if (st.fastSelected) !st.fastReady else !st.qualityReady
-if (needDownload && !st.downloading) Button(onClick = { OfflineModelManager.download(context, st.fastSelected) }) { Text(if (st.fastSelected) "تنزيل السريع 0.49GB" else "تنزيل 1.12GB") }
-if (st.downloading) OutlinedButton(onClick = { OfflineModelManager.cancel() }) { Text("إيقاف مؤقت") }
-if (st.ready) { Spacer(Modifier.width(8.dp)); OutlinedButton(onClick = { OfflineModelManager.delete(context) }) { Text("حذف النماذج") } }
-}
-} }
+fun OfflineModelCard(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val tokens = LocalGobleColors.current
+    LaunchedEffect(Unit) { OfflineModelManager.init(context) }
+    val st by OfflineModelManager.state.collectAsState()
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = tokens.surface,
+        border = BorderStroke(1.dp, tokens.border),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("نموذج دون إنترنت (GOBLE OFFLINE)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = tokens.textPrimary)
+            Text(
+                "النموذج السريع 0.5B (0.49GB) موصى به لردود فورية على الهاتف. الجودة 1.5B (1.12GB) أذكى لكن أبطأ.",
+                style = MaterialTheme.typography.bodySmall,
+                color = tokens.textSecondary,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = st.fastSelected,
+                    onClick = { OfflineModelManager.setFast(context, true) },
+                    label = { Text("⚡ سريع 0.5B" + if (st.fastReady) " ✓" else "", maxLines = 1) },
+                )
+                FilterChip(
+                    selected = !st.fastSelected,
+                    onClick = { OfflineModelManager.setFast(context, false) },
+                    label = { Text("جودة 1.5B" + if (st.qualityReady) " ✓" else "", maxLines = 1) },
+                )
+            }
+            if (st.downloading || st.progress > 0f) {
+                LinearProgressIndicator(progress = { st.progress.coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
+            }
+            if (st.message.isNotEmpty()) {
+                Text(st.message, style = MaterialTheme.typography.bodySmall, color = tokens.accent)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val needDownload = if (st.fastSelected) !st.fastReady else !st.qualityReady
+                if (needDownload && !st.downloading) {
+                    Button(
+                        shape = RoundedCornerShape(12.dp),
+                        onClick = { OfflineModelManager.download(context, st.fastSelected) },
+                    ) { Text(if (st.fastSelected) "تنزيل السريع 0.49GB" else "تنزيل 1.12GB") }
+                }
+                if (st.downloading) {
+                    OutlinedButton(shape = RoundedCornerShape(12.dp), onClick = { OfflineModelManager.cancel() }) { Text("إيقاف مؤقت") }
+                }
+                if (st.ready) {
+                    OutlinedButton(shape = RoundedCornerShape(12.dp), onClick = { OfflineModelManager.delete(context) }) { Text("حذف النماذج") }
+                }
+            }
+        }
+    }
 }
 
 @Composable
-fun GoogleAccountCard() {
+fun GoogleAccountCard(modifier: Modifier = Modifier) {
     val context = LocalContext.current
+    val tokens = LocalGobleColors.current
     LaunchedEffect(Unit) { GoogleSync.restore(context) }
     val account by GoogleSync.account.collectAsState()
     val status by GoogleSync.status.collectAsState()
     val scope = rememberCoroutineScope()
-    Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Text("حساب Google — مزامنة المحادثات والإعدادات", style = MaterialTheme.typography.titleMedium)
-            Text("سجّل الدخول بنفس حساب Google على Android وiPhone لمزامنة محادثاتك وإعداداتك عبر خادم GOBLE. الخصوصية: تُحفظ نسخة من المحادثات والإعدادات مرتبطة بحسابك على الخادم؛ تسجيل الخروج لا يحذف بياناتك المحلية ولا نسخة الخادم.", style = MaterialTheme.typography.bodySmall)
-            if (account.isNotEmpty()) Text("الحساب: $account", style = MaterialTheme.typography.bodyMedium)
-            if (status.isNotEmpty()) Text(status, style = MaterialTheme.typography.bodySmall)
-            Spacer(Modifier.height(8.dp))
-            Row {
-                if (account.isEmpty()) Button(onClick = { scope.launch { GoogleSync.signIn(context) } }) { Text("تسجيل الدخول بـ Google") }
-                else {
-                    Button(onClick = { scope.launch { GoogleSync.syncNow(context) } }) { Text("مزامنة الآن") }
-                    Spacer(Modifier.width(8.dp))
-                    OutlinedButton(onClick = { scope.launch { GoogleSync.signOut(context) } }) { Text("تسجيل الخروج") }
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = tokens.surface,
+        border = BorderStroke(1.dp, tokens.border),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("حساب Google — مزامنة المحادثات", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = tokens.textPrimary)
+            Text(
+                "سجّل الدخول بنفس حساب Google على Android وiPhone لمزامنة محادثاتك وإعداداتك بأمان.",
+                style = MaterialTheme.typography.bodySmall,
+                color = tokens.textSecondary,
+            )
+            if (account.isNotEmpty()) {
+                Text("الحساب المتصل: $account", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = tokens.textPrimary)
+            }
+            if (status.isNotEmpty()) {
+                Text(status, style = MaterialTheme.typography.bodySmall, color = tokens.accent)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (account.isEmpty()) {
+                    Button(
+                        shape = RoundedCornerShape(12.dp),
+                        onClick = { scope.launch { GoogleSync.signIn(context) } },
+                    ) { Text("تسجيل الدخول بـ Google") }
+                } else {
+                    Button(
+                        shape = RoundedCornerShape(12.dp),
+                        onClick = { scope.launch { GoogleSync.syncNow(context) } },
+                    ) { Text("مزامنة الآن") }
+                    OutlinedButton(
+                        shape = RoundedCornerShape(12.dp),
+                        onClick = { scope.launch { GoogleSync.signOut(context) } },
+                    ) { Text("تسجيل الخروج") }
                 }
             }
         }

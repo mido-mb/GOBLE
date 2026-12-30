@@ -196,6 +196,7 @@ class GobleRepository(
         appendLine("ترد بلغة المستخدم، بدون تملق أو مبالغة، وتقول \"لا أعرف\" عند الشك ولا تختلق أي مصادر.")
         appendLine("ترفض الطلبات الضارة بلطف ووضوح.")
         appendLine(baseStyle.systemHint)
+        appendLine("\n${com.example.domain.action.GobleAppController.systemPromptActionSpec()}")
         if (!assistantInstructions.isNullOrBlank()) {
             appendLine("\nتعليمات المساعد المخصص:\n$assistantInstructions")
         }

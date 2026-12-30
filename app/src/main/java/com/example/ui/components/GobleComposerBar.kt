@@ -41,6 +41,7 @@ import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.InsertDriveFile
 import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Stop
@@ -122,6 +123,7 @@ fun GobleComposerBar(
     attachment: PendingAttachment?,
     isGenerating: Boolean,
     isListening: Boolean,
+    onPickCamera: () -> Unit = {},
     onPickPhoto: () -> Unit,
     onPickVideo: () -> Unit,
     onPickPdf: () -> Unit,
@@ -425,7 +427,7 @@ fun GobleComposerBar(
                                         border = BorderStroke(1.dp, tokens.border),
                                         shadowElevation = (12f * p.coerceIn(0f, 1f)).dp,
                                         modifier = Modifier
-                                            .widthIn(min = 172.dp, max = 216.dp)
+                                            .widthIn(min = 180.dp, max = 236.dp)
                                             .graphicsLayer {
                                                 val clamped = p.coerceIn(0f, 1.08f)
                                                 alpha = p.coerceIn(0f, 1f)
@@ -438,6 +440,18 @@ fun GobleComposerBar(
                                             .testTag("composer_attach_popup"),
                                     ) {
                                         Column(modifier = Modifier.padding(vertical = 4.dp)) {
+                                            AttachPopupItem(
+                                                icon = Icons.Rounded.PhotoCamera,
+                                                label = "كاميرا فورية",
+                                                tag = "attach_popup_camera",
+                                                progress = p,
+                                                staggerIndex = 4,
+                                                onClick = { closeAttachMenu { onPickCamera() } },
+                                            )
+                                            HorizontalDivider(
+                                                color = tokens.border.copy(alpha = 0.55f * p.coerceIn(0f, 1f)),
+                                                modifier = Modifier.padding(horizontal = 12.dp),
+                                            )
                                             AttachPopupItem(
                                                 icon = Icons.Rounded.Image,
                                                 label = "صورة",

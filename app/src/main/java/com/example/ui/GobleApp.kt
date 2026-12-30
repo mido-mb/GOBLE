@@ -105,6 +105,7 @@ import com.example.data.local.ArtifactEntity
 import com.example.data.local.MessageEntity
 import com.example.data.local.SessionEntity
 import com.example.data.util.ExportHelper
+import com.example.domain.action.GobleUiAction
 import com.example.domain.model.AVAILABLE_MODEL_OPTIONS
 import com.example.domain.model.ArtifactKind
 import com.example.domain.model.GenerationState
@@ -194,6 +195,8 @@ fun GobleApp(
     var isContentScrolled by remember { mutableStateOf(false) }
     var showModelSheet by remember { mutableStateOf(false) }
     var liveVoiceActive by remember { mutableStateOf(false) }
+    var continuousVoice by remember { mutableStateOf(true) }
+    var liveVoiceCaption by remember { mutableStateOf("") }
     var liveVoicePendingPermission by remember { mutableStateOf(false) }
     var liveVoiceErrorCount by remember { mutableStateOf(0) }
     var liveVoiceStarter by remember { mutableStateOf<(() -> Unit)?>(null) }
@@ -235,7 +238,14 @@ fun GobleApp(
 
     // Launchers
     val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bmp ->
-        if (bmp != null) viewModel.attachCameraBitmap(bmp)
+        if (bmp != null) {
+            viewModel.sendCameraBitmapImmediately(
+                bitmap = bmp,
+                onSessionReady = {
+                    navController.navigate("chat") { launchSingleTop = true }
+                },
+            )
+        }
     }
     val photoLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) viewModel.attachPhoto(uri)
@@ -281,17 +291,53 @@ fun GobleApp(
 
     fun startLiveVoiceListening() {
         if (!liveVoiceActive || viewModel.speechManager.isListening.value) return
-        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) { liveVoicePendingPermission = true; audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO); return }
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            liveVoicePendingPermission = true
+            audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            return
+        }
         viewModel.speechManager.startListening(
             onResult = { spoken ->
                 liveVoiceErrorCount = 0
-                viewModel.sendPrompt(overrideText = spoken, onVoiceReply = { reply ->
-                    if (liveVoiceActive) viewModel.speechManager.speak(reply, onDone = { if (liveVoiceActive) startLiveVoiceListening() })
-                })
+                liveVoiceCaption = ""
+                viewModel.sendPrompt(
+                    overrideText = spoken,
+                    onVoiceSentence = { sentence, isFirst, isFinal ->
+                        if (liveVoiceActive) {
+                            if (sentence.isNotBlank()) {
+                                liveVoiceCaption = if (isFirst) sentence else "$liveVoiceCaption $sentence".trim()
+                            }
+                            viewModel.speechManager.speakChunk(
+                                text = sentence,
+                                flush = isFirst,
+                                isFinal = isFinal,
+                                onAllDone = {
+                                    if (liveVoiceActive && continuousVoice) {
+                                        viewModel.speechManager.scheduleRetry(180L) {
+                                            if (liveVoiceActive && continuousVoice) startLiveVoiceListening()
+                                        }
+                                    }
+                                },
+                            )
+                        }
+                    },
+                )
             },
-            onError = { error ->
-                if (liveVoiceActive) { liveVoiceErrorCount += 1; if (liveVoiceErrorCount <= 5) startLiveVoiceListening() else { liveVoiceActive = false; viewModel.showMessage(error) } }
-                else viewModel.showMessage(error)
+            onError = { error, recoverable ->
+                if (liveVoiceActive && continuousVoice && recoverable) {
+                    liveVoiceErrorCount += 1
+                    if (liveVoiceErrorCount <= 12) {
+                        viewModel.speechManager.scheduleRetry(260L) {
+                            if (liveVoiceActive && continuousVoice) startLiveVoiceListening()
+                        }
+                    } else {
+                        liveVoiceActive = false
+                        viewModel.showMessage(error)
+                    }
+                } else {
+                    if (liveVoiceActive && !recoverable) liveVoiceActive = false
+                    viewModel.showMessage(error)
+                }
             },
         )
     }
@@ -373,6 +419,19 @@ fun GobleApp(
                 }
                 launchSingleTop = true
                 restoreState = false
+            }
+        }
+    }
+
+    LaunchedEffect(viewModel) {
+        viewModel.uiActions.collect { action ->
+            when (action) {
+                is GobleUiAction.Navigate -> navigateTo(action.route)
+                GobleUiAction.OpenCamera -> cameraLauncher.launch(null)
+                GobleUiAction.OpenVoice -> {
+                    navigateTo("tools")
+                    triggerVoiceDictation(autoSendToChat = true)
+                }
             }
         }
     }
@@ -641,6 +700,7 @@ fun GobleApp(
                                         }
                                     },
                                     onOpenSettings = { navigateTo("settings") },
+                                    onPickCamera = { cameraLauncher.launch(null) },
                                     onPickPhoto = { photoLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                                     onPickVideo = { videoLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) },
                                     onPickPdf = { docLauncher.launch(arrayOf("application/pdf")) },
@@ -672,6 +732,7 @@ fun GobleApp(
                                     onInChatSearchChange = viewModel::setInChatSearch,
                                     onDraftChange = viewModel::updateDraft,
                                     onCycleStyle = viewModel::cycleResponseStyle,
+                                    onPickCamera = { cameraLauncher.launch(null) },
                                     onPickPhoto = { photoLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                                     onPickVideo = { videoLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) },
                                     onPickPdf = { docLauncher.launch(arrayOf("application/pdf")) },
@@ -776,8 +837,14 @@ fun GobleApp(
                                     isThinkingVoice = liveVoiceActive && (generationState is GenerationState.Connecting || generationState is GenerationState.Streaming),
                                     voiceAmplitude = rmsDb,
                                     partialTranscript = partialTranscript,
+                                    liveVoiceCaption = (generationState as? GenerationState.Streaming)?.partialText?.removePrefix("[رد تجريبي]")?.trim()
+                                        ?: liveVoiceCaption,
+                                    continuousVoice = continuousVoice,
+                                    onToggleContinuousVoice = { continuousVoice = !continuousVoice },
                                     onStartLiveVoice = { triggerVoiceDictation(autoSendToChat = true) },
-                                    onStopLiveVoice = { liveVoiceActive = false;
+                                    onStopLiveVoice = {
+                                        liveVoiceActive = false
+                                        viewModel.stopGeneration()
                                         viewModel.speechManager.stopListening()
                                         viewModel.speechManager.stopSpeaking()
                                     },
@@ -846,21 +913,6 @@ fun GobleApp(
                                 )
                             }
                         }
-
-                        // Subtle persistent brand signature at the bottom of the app
-                        Text(
-                            text = stringResource(R.string.footer_signature),
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                letterSpacing = 2.sp,
-                                fontWeight = FontWeight.Medium,
-                            ),
-                            color = tokens.textSecondary.copy(alpha = 0.65f),
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 2.dp, bottom = 6.dp)
-                                .testTag("app_footer_signature"),
-                        )
                     }
                 }
 

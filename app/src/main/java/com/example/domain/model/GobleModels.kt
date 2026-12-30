@@ -36,16 +36,28 @@ enum class AccentPreset(
     val lightOnHex: String = "#FFFFFF",
     val darkOnHex: String = "#17172B",
 ) {
+    ORANGE("orange", "برتقالي GOBLE", "#FE6217", "#FF8547", "#FFFFFF", "#2B0E00"),
     VIOLET("violet", "بنفسجي", "#5B5BD6", "#9D9DF2", "#FFFFFF", "#17172B"),
-    BLUE("blue", "أزرق", "#2563EB", "#7EB0FF", "#FFFFFF", "#0F1D3A"),
+    INDIGO("indigo", "نيلي", "#4338CA", "#818CF8", "#FFFFFF", "#111033"),
+    LAVENDER("lavender", "لافندر", "#7C3AED", "#C084FC", "#FFFFFF", "#240A3D"),
+    BLUE("blue", "أزرق ملكي", "#2563EB", "#7EB0FF", "#FFFFFF", "#0F1D3A"),
+    SKY("sky", "سماوي", "#0284C7", "#38BDF8", "#FFFFFF", "#062133"),
+    CYAN("cyan", "أزرق جليدي", "#0891B2", "#22D3EE", "#FFFFFF", "#05252E"),
     TEAL("teal", "فيروزي", "#0F766E", "#5EEAD4", "#FFFFFF", "#072A27"),
+    EMERALD("emerald", "زمردي", "#059669", "#34D399", "#FFFFFF", "#04261B"),
     GREEN("green", "أخضر", "#2B7A4B", "#78D19A", "#FFFFFF", "#0D2918"),
+    LIME("lime", "ليموني", "#4D7C0F", "#A3E635", "#FFFFFF", "#172604"),
+    GOLD("gold", "ذهبي", "#B45309", "#FBBF24", "#FFFFFF", "#2D1803"),
+    AMBER("amber", "كهرماني", "#D97706", "#F2B86B", "#FFFFFF", "#2D1803"),
+    CORAL("coral", "مرجاني", "#E14949", "#FF8A80", "#FFFFFF", "#330B0B"),
+    CRIMSON("crimson", "قرمزي", "#BE123C", "#FB7185", "#FFFFFF", "#330714"),
     ROSE("rose", "وردي", "#BE3B6E", "#F595BA", "#FFFFFF", "#330E1D"),
-    AMBER("amber", "كهرماني", "#B46515", "#F2B86B", "#FFFFFF", "#2D1803"),
-    CUSTOM("custom", "مخصص", "#5B5BD6", "#9D9DF2", "#FFFFFF", "#17172B");
+    FUCHSIA("fuchsia", "فوشيا", "#A21CAF", "#E879F9", "#FFFFFF", "#2B0730"),
+    SLATE("slate", "رمادي أنيق", "#475569", "#94A3B8", "#FFFFFF", "#0F172A"),
+    CUSTOM("custom", "مخصص", "#FE6217", "#FF8547", "#FFFFFF", "#2B0E00");
 
     companion object {
-        fun fromId(id: String?): AccentPreset = entries.firstOrNull { it.id == id } ?: VIOLET
+        fun fromId(id: String?): AccentPreset = entries.firstOrNull { it.id == id } ?: ORANGE
     }
 }
 
@@ -152,8 +164,8 @@ data class GoblePreferences(
     val modelName: String = "gemini-3.5-flash-lite",
     val hasActivationToken: Boolean = false,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
-    val accentPreset: AccentPreset = AccentPreset.VIOLET,
-    val customAccentHex: String = "#5B5BD6",
+    val accentPreset: AccentPreset = AccentPreset.ORANGE,
+    val customAccentHex: String = "#FE6217",
     val responseStyle: ResponseStyle = ResponseStyle.BALANCED,
     val fontScale: Float = 1.0f,
     val biometricEnabled: Boolean = false,

@@ -270,12 +270,13 @@ fun GobleVoiceOrb(
     state: VoiceOrbState,
     amplitude: Float,
     modifier: Modifier = Modifier,
-    size: Dp = 128.dp,
+    size: Dp = 220.dp,
 ) {
     val tokens = LocalGobleColors.current
     val loopsActive = rememberLoopsActive()
 
     val phase: Float
+    val fastPhase: Float
     val breathe: Float
     if (loopsActive) {
         val infinite = rememberInfiniteTransition(label = "voice_orb")
@@ -283,120 +284,290 @@ fun GobleVoiceOrb(
             initialValue = 0f,
             targetValue = (2f * PI).toFloat(),
             animationSpec = infiniteRepeatable(
-                animation = tween(if (state == VoiceOrbState.THINKING) 1_600 else 2_400, easing = LinearEasing),
+                animation = tween(
+                    durationMillis = when (state) {
+                        VoiceOrbState.SPEAKING -> 2_200
+                        VoiceOrbState.THINKING -> 1_400
+                        VoiceOrbState.LISTENING -> 2_800
+                        VoiceOrbState.IDLE -> 5_200
+                    },
+                    easing = LinearEasing,
+                ),
                 repeatMode = RepeatMode.Restart,
             ),
             label = "orb_phase",
+        )
+        val fp by infinite.animateFloat(
+            initialValue = 0f,
+            targetValue = (2f * PI).toFloat(),
+            animationSpec = infiniteRepeatable(
+                animation = tween(
+                    durationMillis = when (state) {
+                        VoiceOrbState.SPEAKING -> 950
+                        VoiceOrbState.LISTENING -> 1_200
+                        VoiceOrbState.THINKING -> 1_000
+                        VoiceOrbState.IDLE -> 3_400
+                    },
+                    easing = LinearEasing,
+                ),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "orb_fast_phase",
         )
         val b by infinite.animateFloat(
             initialValue = 0f,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(
-                animation = tween(1_100, easing = EaseInOutSine),
+                animation = tween(
+                    durationMillis = when (state) {
+                        VoiceOrbState.SPEAKING -> 520
+                        VoiceOrbState.THINKING -> 820
+                        else -> 1_600
+                    },
+                    easing = EaseInOutSine,
+                ),
                 repeatMode = RepeatMode.Reverse,
             ),
             label = "orb_breathe",
         )
         phase = p
+        fastPhase = fp
         breathe = b
     } else {
         phase = 0f
+        fastPhase = 0f
         breathe = 0.5f
     }
 
     val safeAmp = amplitude.coerceIn(0f, 1f)
+    val accent = tokens.accent
+    val highlight = if (tokens.isDark) tokens.textPrimary else tokens.onAccent
+    val glowSecondary = if (tokens.isDark) tokens.accent.copy(alpha = 0.55f) else tokens.accent.copy(alpha = 0.45f)
+
+    fun buildBlobPath(
+        center: Offset,
+        radius: Float,
+        lobesA: Float,
+        lobesB: Float,
+        ampA: Float,
+        ampB: Float,
+        rotA: Float,
+        rotB: Float,
+    ): Path {
+        val path = Path()
+        val steps = 72
+        for (i in 0..steps) {
+            val a = (i.toFloat() / steps) * (2f * PI).toFloat()
+            val d = sin(a * lobesA + rotA) * ampA + cos(a * lobesB - rotB) * ampB
+            val r = radius + d
+            val x = center.x + cos(a) * r
+            val y = center.y + sin(a) * r
+            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        path.close()
+        return path
+    }
 
     Canvas(modifier = modifier.size(size)) {
         val center = Offset(this.size.width / 2f, this.size.height / 2f)
-        val baseR = this.size.minDimension * 0.28f
+        val minDim = this.size.minDimension
+        val baseR = minDim * 0.27f
 
+        // 1. Wide ambient aurora halo
+        val haloScale = when (state) {
+            VoiceOrbState.SPEAKING -> 1.82f + breathe * 0.16f + 0.08f * sin(fastPhase)
+            VoiceOrbState.LISTENING -> 1.65f + safeAmp * 0.45f
+            VoiceOrbState.THINKING -> 1.56f + breathe * 0.12f
+            VoiceOrbState.IDLE -> 1.50f + breathe * 0.10f
+        }
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    accent.copy(alpha = when (state) {
+                        VoiceOrbState.SPEAKING -> 0.42f
+                        VoiceOrbState.LISTENING -> 0.34f + safeAmp * 0.16f
+                        else -> 0.24f
+                    }),
+                    accent.copy(alpha = 0.08f),
+                    Color.Transparent,
+                ),
+                center = center,
+                radius = baseR * haloScale,
+            ),
+            radius = baseR * haloScale,
+            center = center,
+        )
+
+        // 2. State-specific energetic outer rings / orbital arcs
         when (state) {
-            VoiceOrbState.IDLE -> {
-                drawCircle(
-                    color = tokens.accentSoft,
-                    radius = baseR * (1.28f + breathe * 0.08f),
-                    center = center,
-                )
-                drawCircle(
-                    color = tokens.accent.copy(alpha = 0.25f),
-                    radius = baseR,
-                    center = center,
-                )
-            }
-            VoiceOrbState.LISTENING -> {
-                val boost = safeAmp * 0.35f + 0.05f * sin(phase * 2f)
-                drawCircle(
-                    color = tokens.accent.copy(alpha = 0.14f + safeAmp * 0.10f),
-                    radius = baseR * (1.42f + boost * 1.15f),
-                    center = center,
-                )
-                // Undulating organic contour reacting to mic loudness
-                val wavePath = Path()
-                val steps = 48
-                for (i in 0..steps) {
-                    val a = (i.toFloat() / steps) * (2f * PI).toFloat()
-                    val ripple = sin(a * 5f + phase * 3f) * (3f + safeAmp * 11f) +
-                        cos(a * 3f - phase * 2f) * (2f + safeAmp * 7f)
-                    val r = baseR * (1.0f + safeAmp * 0.24f) + ripple
-                    val x = center.x + cos(a) * r
-                    val y = center.y + sin(a) * r
-                    if (i == 0) wavePath.moveTo(x, y) else wavePath.lineTo(x, y)
-                }
-                wavePath.close()
-                drawPath(
-                    path = wavePath,
-                    brush = Brush.radialGradient(
-                        colors = listOf(tokens.accent, tokens.accent.copy(alpha = 0.55f)),
-                        center = center,
-                        radius = baseR * 1.6f,
-                    ),
-                )
-            }
-            VoiceOrbState.THINKING -> {
-                drawCircle(
-                    color = tokens.accentSoft,
-                    radius = baseR * 1.18f,
-                    center = center,
-                )
-                // Rotating dual orbital arcs
-                val arcR = baseR * 1.38f
-                val deg = (phase * 180f / PI).toFloat()
-                drawArc(
-                    color = tokens.accent,
-                    startAngle = deg,
-                    sweepAngle = 110f,
-                    useCenter = false,
-                    topLeft = Offset(center.x - arcR, center.y - arcR),
-                    size = androidx.compose.ui.geometry.Size(arcR * 2, arcR * 2),
-                    style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round),
-                )
-                drawArc(
-                    color = tokens.accent.copy(alpha = 0.45f),
-                    startAngle = deg + 180f,
-                    sweepAngle = 70f,
-                    useCenter = false,
-                    topLeft = Offset(center.x - arcR * 0.78f, center.y - arcR * 0.78f),
-                    size = androidx.compose.ui.geometry.Size(arcR * 1.56f, arcR * 1.56f),
-                    style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round),
-                )
-            }
             VoiceOrbState.SPEAKING -> {
-                // Rhythmic concentric breathing rings
+                // Rhythmic expanding voice sonar rings
                 repeat(3) { i ->
                     val frac = ((phase / (2f * PI).toFloat()) + i / 3f) % 1f
                     drawCircle(
-                        color = tokens.accent.copy(alpha = (1f - frac) * 0.35f),
-                        radius = baseR * (0.95f + frac * 0.85f),
+                        color = accent.copy(alpha = (1f - frac) * 0.42f),
+                        radius = baseR * (1.02f + frac * 0.88f),
                         center = center,
-                        style = Stroke(width = 2.5.dp.toPx()),
+                        style = Stroke(width = (2.8f - frac * 1.4f).dp.toPx()),
                     )
                 }
-                drawCircle(
-                    color = tokens.accent,
-                    radius = baseR * (0.88f + breathe * 0.14f),
-                    center = center,
+                // Orbiting luminous energy particles responding to speech cadence
+                val orbitCount = 6
+                repeat(orbitCount) { i ->
+                    val angle = fastPhase + (i * 2f * PI.toFloat() / orbitCount)
+                    val orbDist = baseR * (1.36f + 0.12f * sin(phase * 2f + i))
+                    val px = center.x + cos(angle) * orbDist
+                    val py = center.y + sin(angle) * orbDist
+                    drawCircle(
+                        color = highlight.copy(alpha = 0.35f + 0.35f * breathe),
+                        radius = (3.2f + 1.8f * sin(fastPhase + i)).dp.toPx(),
+                        center = Offset(px, py),
+                    )
+                }
+            }
+            VoiceOrbState.THINKING -> {
+                val arcR = baseR * 1.44f
+                val deg = (phase * 180f / PI).toFloat()
+                drawArc(
+                    brush = Brush.sweepGradient(
+                        colors = listOf(Color.Transparent, accent, highlight.copy(alpha = 0.85f), Color.Transparent),
+                        center = center,
+                    ),
+                    startAngle = deg,
+                    sweepAngle = 160f,
+                    useCenter = false,
+                    topLeft = Offset(center.x - arcR, center.y - arcR),
+                    size = androidx.compose.ui.geometry.Size(arcR * 2f, arcR * 2f),
+                    style = Stroke(width = 3.6.dp.toPx(), cap = StrokeCap.Round),
+                )
+                val innerArcR = baseR * 1.24f
+                drawArc(
+                    color = accent.copy(alpha = 0.52f),
+                    startAngle = -deg * 1.2f + 140f,
+                    sweepAngle = 110f,
+                    useCenter = false,
+                    topLeft = Offset(center.x - innerArcR, center.y - innerArcR),
+                    size = androidx.compose.ui.geometry.Size(innerArcR * 2f, innerArcR * 2f),
+                    style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round),
                 )
             }
+            VoiceOrbState.LISTENING -> {
+                // Responsive acoustic ring scaling directly with mic loudness
+                val ringR = baseR * (1.28f + safeAmp * 0.42f + breathe * 0.04f)
+                drawCircle(
+                    color = accent.copy(alpha = 0.28f + safeAmp * 0.28f),
+                    radius = ringR,
+                    center = center,
+                    style = Stroke(width = (1.8f + safeAmp * 2.5f).dp.toPx()),
+                )
+            }
+            VoiceOrbState.IDLE -> {
+                drawCircle(
+                    color = accent.copy(alpha = 0.16f + breathe * 0.06f),
+                    radius = baseR * (1.32f + breathe * 0.06f),
+                    center = center,
+                    style = Stroke(width = 1.4.dp.toPx()),
+                )
+            }
+        }
+
+        // 3. Multi-layered morphing liquid plasma core (3 opposing harmonic contours)
+        val motionGain = when (state) {
+            VoiceOrbState.SPEAKING -> 1.0f + breathe * 0.35f
+            VoiceOrbState.LISTENING -> 0.55f + safeAmp * 1.15f
+            VoiceOrbState.THINKING -> 0.48f
+            VoiceOrbState.IDLE -> 0.26f
+        }
+        val dynamicScale = when (state) {
+            VoiceOrbState.SPEAKING -> 1.02f + breathe * 0.12f + 0.04f * sin(fastPhase * 2f)
+            VoiceOrbState.LISTENING -> 0.98f + safeAmp * 0.22f
+            VoiceOrbState.THINKING -> 0.92f + breathe * 0.06f
+            VoiceOrbState.IDLE -> 0.96f + breathe * 0.05f
+        }
+
+        // Back plasma layer
+        val backPath = buildBlobPath(
+            center = center,
+            radius = baseR * dynamicScale * 1.08f,
+            lobesA = 3f,
+            lobesB = 5f,
+            ampA = minDim * 0.032f * motionGain,
+            ampB = minDim * 0.020f * motionGain,
+            rotA = phase,
+            rotB = fastPhase * 0.8f,
+        )
+        drawPath(
+            path = backPath,
+            brush = Brush.radialGradient(
+                colors = listOf(glowSecondary, accent.copy(alpha = 0.22f)),
+                center = Offset(center.x + cos(phase) * baseR * 0.25f, center.y + sin(phase) * baseR * 0.25f),
+                radius = baseR * 1.35f,
+            ),
+        )
+
+        // Mid vibrant organic layer
+        val midPath = buildBlobPath(
+            center = center,
+            radius = baseR * dynamicScale * 0.98f,
+            lobesA = 4f,
+            lobesB = 3f,
+            ampA = minDim * 0.028f * motionGain,
+            ampB = minDim * 0.018f * motionGain,
+            rotA = -phase * 1.3f,
+            rotB = fastPhase * 1.1f,
+        )
+        drawPath(
+            path = midPath,
+            brush = Brush.radialGradient(
+                colors = listOf(highlight.copy(alpha = 0.35f), accent.copy(alpha = 0.92f), accent.copy(alpha = 0.65f)),
+                center = Offset(center.x - cos(phase) * baseR * 0.22f, center.y - sin(phase) * baseR * 0.22f),
+                radius = baseR * 1.25f,
+            ),
+        )
+
+        // Inner shimmering luminous core
+        val innerR = baseR * dynamicScale * 0.72f
+        val innerOffset = Offset(
+            center.x + cos(fastPhase) * baseR * 0.14f,
+            center.y + sin(phase) * baseR * 0.14f,
+        )
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    highlight.copy(alpha = if (state == VoiceOrbState.SPEAKING) 0.78f else 0.45f),
+                    accent.copy(alpha = 0.65f),
+                    Color.Transparent,
+                ),
+                center = innerOffset,
+                radius = innerR * 1.35f,
+            ),
+            radius = innerR * 1.15f,
+            center = center,
+        )
+
+        // Live horizontal sound-wave filament across the center when speaking or listening
+        if (state == VoiceOrbState.SPEAKING || state == VoiceOrbState.LISTENING) {
+            val waveWidth = baseR * 1.32f
+            val waveAmp = baseR * when (state) {
+                VoiceOrbState.SPEAKING -> 0.18f + 0.12f * breathe
+                else -> 0.08f + safeAmp * 0.24f
+            }
+            val wavePath = Path()
+            val samples = 44
+            for (i in 0..samples) {
+                val t = i.toFloat() / samples
+                val x = center.x - waveWidth / 2f + t * waveWidth
+                val envelope = sin(t * PI).toFloat()
+                val y = center.y +
+                    sin(t * 14f + fastPhase * 2f) * waveAmp * envelope +
+                    cos(t * 7f - phase * 2f) * (waveAmp * 0.35f) * envelope
+                if (i == 0) wavePath.moveTo(x, y) else wavePath.lineTo(x, y)
+            }
+            drawPath(
+                path = wavePath,
+                color = highlight.copy(alpha = 0.9f),
+                style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+            )
         }
     }
 }
