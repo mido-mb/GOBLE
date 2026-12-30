@@ -22,7 +22,9 @@ jobs:
           DOWNLOADS_PAT: ${{ secrets.DOWNLOADS_PAT }}
         run: |
           python3 - <<'PY'
-          import json, os, pathlib, re, subprocess, urllib.request, hashlib, shutil
+          import json, os, pathlib, re, subprocess, urllib.request, hashlib, shutil, base64, zlib, struct           def make_default_png(path, size):             def chunk(t, d): return struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d) & 0xffffffff)             bg = bytes([13, 148, 136]); fg = bytes([255, 255, 255]); m = size // 4             rows = []             for y in range(size):               rows.append(b'\x00' + (bg * m + fg * (size - 2 * m) + bg * m if m <= y < size - m else bg * size))             data = b'\x89PNG
+\x1a
+' + chunk(b'IHDR', struct.pack('>IIBBBBB', size, size, 8, 2, 0, 0, 0)) + chunk(b'IDAT', zlib.compress(b''.join(rows))) + chunk(b'IEND', b'')             pathlib.Path(path).write_bytes(data)
           key=os.environ.get('CONVERT_KEY','')
           if not key: print('CONVERT_KEY secret missing'); raise SystemExit(0)
           req=urllib.request.Request('https://goble.mido11mb.workers.dev/v1/convert/pending', headers={'x-convert-key':key})
@@ -45,7 +47,7 @@ jobs:
             signingConfigs {{ debug {{ storeFile file('../../debug.keystore'); storePassword 'android'; keyAlias 'androiddebugkey'; keyPassword 'android' }} }}
             buildTypes {{ debug {{ signingConfig signingConfigs.debug }} }}
           }}""")
-              (root/'app/src/main/AndroidManifest.xml').write_text(f'''<?xml version="1.0" encoding="utf-8"?><manifest xmlns:android="http://schemas.android.com/apk/res/android"><uses-permission android:name="android.permission.INTERNET"/><application android:label="{name}" android:usesCleartextTraffic="true"><activity android:name=".MainActivity" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity></application></manifest>''')
+              (root/'app/src/main/AndroidManifest.xml').write_text(f'''<?xml version="1.0" encoding="utf-8"?><manifest xmlns:android="http://schemas.android.com/apk/res/android"><uses-permission android:name="android.permission.INTERNET"/><application{icon_attr} android:label="{name}" android:usesCleartextTraffic="true"><activity android:name=".MainActivity" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity></application></manifest>''')
               (root/'app/src/main/java/com/goble/converted/MainActivity.java').write_text('package com.goble.converted;import android.app.Activity;import android.os.Bundle;import android.webkit.*;public class MainActivity extends Activity{WebView w;protected void onCreate(Bundle b){super.onCreate(b);w=new WebView(this);w.getSettings().setJavaScriptEnabled(true);w.getSettings().setDomStorageEnabled(true);w.setWebViewClient(new WebViewClient());setContentView(w);w.loadUrl("file:///android_asset/index.html");}public void onBackPressed(){if(w.canGoBack())w.goBack();else super.onBackPressed();}}')
               try:
                   subprocess.run(['gradle','-p',str(root),'assembleDebug','--stacktrace'], check=True)
@@ -78,7 +80,9 @@ jobs:
           DOWNLOADS_PAT: ${{ secrets.DOWNLOADS_PAT }}
         run: |
           python3 - <<'PY'
-          import json, os, pathlib, re, subprocess, urllib.request, hashlib, shutil
+          import json, os, pathlib, re, subprocess, urllib.request, hashlib, shutil, base64, zlib, struct           def make_default_png(path, size):             def chunk(t, d): return struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d) & 0xffffffff)             bg = bytes([13, 148, 136]); fg = bytes([255, 255, 255]); m = size // 4             rows = []             for y in range(size):               rows.append(b'\x00' + (bg * m + fg * (size - 2 * m) + bg * m if m <= y < size - m else bg * size))             data = b'\x89PNG
+\x1a
+' + chunk(b'IHDR', struct.pack('>IIBBBBB', size, size, 8, 2, 0, 0, 0)) + chunk(b'IDAT', zlib.compress(b''.join(rows))) + chunk(b'IEND', b'')             pathlib.Path(path).write_bytes(data)
           key=os.environ.get('CONVERT_KEY','')
           if not key: print('CONVERT_KEY secret missing'); raise SystemExit(0)
           req=urllib.request.Request('https://goble.mido11mb.workers.dev/v1/convert/pending', headers={'x-convert-key':key})
@@ -91,7 +95,7 @@ jobs:
               suffix=hashlib.sha1(jid.encode()).hexdigest()[:8]
               root=pathlib.Path('convert-ios'); shutil.rmtree(root, ignore_errors=True)
               (root/'App').mkdir(parents=True)
-              (root/'App/index.html').write_text(job['html'], encoding='utf-8')
+              (root/'App/index.html').write_text(job['html'], encoding='utf-8')             icon_dir=root/'App/Assets.xcassets/AppIcon.appiconset'; icon_dir.mkdir(parents=True)             icon_data=job.get('icon') or ''             if icon_data:               (icon_dir/'icon-1024.png').write_bytes(base64.b64decode(icon_data))               subprocess.run(['sips','-z','1024','1024',str(icon_dir/'icon-1024.png')], check=False)             else: make_default_png(icon_dir/'icon-1024.png', 1024)             (icon_dir/'Contents.json').write_text(json.dumps({'images':[{'filename':'icon-1024.png','idiom':'iphone','scale':'1x','size':'1024x1024'}],'info':{'author':'xcode','version':1}}))
               (root/'project.yml').write_text(f"""name: Converted
           options: {{bundleIdPrefix: com.goble.converted, deploymentTarget: {{iOS: '16.0'}}}}
           targets:
@@ -100,7 +104,7 @@ jobs:
               platform: iOS
               sources: [App]
               info: {{path: App/Info.plist, properties: {{CFBundleDisplayName: '{name}', UILaunchStoryboardName: ''}}}}
-              settings: {{base: {{PRODUCT_BUNDLE_IDENTIFIER: com.goble.converted.{suffix}, MARKETING_VERSION: '1.0', CURRENT_PROJECT_VERSION: '1', TARGETED_DEVICE_FAMILY: '1,2'}}}}
+              settings: {{base: {{PRODUCT_BUNDLE_IDENTIFIER: com.goble.converted.{suffix}, MARKETING_VERSION: '1.0', ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon, CURRENT_PROJECT_VERSION: '1', TARGETED_DEVICE_FAMILY: '1,2'}}}}
           """)
               (root/'App/ConvertedApp.swift').write_text('import SwiftUI\nimport WebKit\n@main struct ConvertedApp: App { var body: some Scene { WindowGroup { WebView() } } }\nstruct WebView: UIViewRepresentable { func makeUIView(context: Context) -> WKWebView { let w = WKWebView(); if let u = Bundle.main.url(forResource: "index", withExtension: "html") { w.loadFileURL(u, allowingReadAccessTo: u.deletingLastPathComponent()) }; return w }; func updateUIView(_ uiView: WKWebView, context: Context) {} }\n')
               try:
