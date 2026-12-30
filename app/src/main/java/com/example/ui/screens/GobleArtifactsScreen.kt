@@ -3,6 +3,7 @@ package com.example.ui.screens
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import com.example.extra.BuiltApkSection
+import com.example.extra.ConvertToApkDialog
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
 
@@ -106,8 +107,6 @@ fun GobleArtifactsScreen(
         artifacts.groupBy { it.groupId }.mapValues { (_, list) -> list.sortedByDescending { it.version } }
     }
     var selectedGroupId by remember { mutableStateOf<String?>(null) }
-    }
-    }
     val motion = LocalGobleMotion.current
 
     SharedTransitionLayout(modifier = modifier.fillMaxSize()) {
