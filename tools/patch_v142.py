@@ -574,3 +574,13 @@ if '        outFile\n    }' not in s:
     s = s.replace('context.startActivity(intent)\n        }\n', 'context.startActivity(intent)\n        }\n        outFile\n', 1)
 write(p, s)
 print('repair v4 done')
+
+
+# repair v5
+p = 'app/src/main/java/com/example/extra/GobleExtra.kt'
+s = read(p)
+s = re.sub(r'(?m)^return outFile\n', '', s)
+if not re.search(r'(?m)^\s+outFile$', s):
+    s = re.sub(r'(context\.startActivity\(intent\)\n\s*\}\n)', lambda m: m.group(1) + '        outFile\n', s, count=1)
+write(p, s)
+print('repair v5 done')
