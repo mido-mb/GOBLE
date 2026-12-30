@@ -20,19 +20,19 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - name: Apply GOBLE 1.4 patch (Android + worker, no website)
+      - name: Apply GOBLE 1.4.2 patch (Android + worker, no website)
         run: |
-          python3 tools/patch_v14.py
+          python3 tools/patch_v142.py
           python3 - <<'PY'
           import pathlib, re
           w = pathlib.Path('worker/src/index.ts'); s = w.read_text()
-          s = re.sub(r'latestVersionCode:\s*\d+', 'latestVersionCode:6', s)
-          s = re.sub(r"latestVersionName:\s*'[^']*'", "latestVersionName:'1.4.1'", s)
-          s = s.replace('releases/download/v1.3/GOBLE.apk', 'releases/download/v1.4/GOBLE.apk')
+          s = re.sub(r'latestVersionCode:\s*\d+', 'latestVersionCode:7', s)
+          s = re.sub(r"latestVersionName:\s*'[^']*'", "latestVersionName:'1.4.2'", s)
+          s = s.replace('releases/download/v1.4/GOBLE.apk', 'releases/download/v1.4.2/GOBLE.apk')
           w.write_text(s)
           g = pathlib.Path('app/build.gradle.kts'); t = g.read_text()
-          t = re.sub(r'versionCode\s*=\s*\d+', 'versionCode = 6', t)
-          t = re.sub(r'versionName\s*=\s*"[^"]*"', 'versionName = "1.4.1"', t)
+          t = re.sub(r'versionCode\s*=\s*\d+', 'versionCode = 7', t)
+          t = re.sub(r'versionName\s*=\s*"[^"]*"', 'versionName = "1.4.2"', t)
           g.write_text(t)
           print('version 1.4 set')
           PY
@@ -45,7 +45,7 @@ jobs:
         run: |
           git config user.name "mido-mb"; git config user.email "mido11mb@gmail.com"
           git add app/src app/build.gradle.kts worker/src tools || true
-          git diff --cached --quiet || git commit -m "GOBLE 1.4: offline model, Google sync, HTML to APK, worker knowledge"
+          git diff --cached --quiet || git commit -m "GOBLE 1.4.2: offline model, Google sync, HTML to APK, worker knowledge"
           git push || true
       - name: Setup Android SDK and NDK
         run: echo using preinstalled Android SDK $ANDROID_HOME
@@ -71,9 +71,9 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           cp app/build/outputs/apk/debug/app-debug.apk GOBLE.apk
-          gh release create v1.4 GOBLE.apk --title "GOBLE 1.4" --notes "GOBLE OFFLINE on-device model download, Google sign-in sync Android+iPhone, offline voice, HTML to APK conversion, worker app knowledge. Maker Mido." || gh release upload v1.4 GOBLE.apk --clobber
+          gh release create v1.4.2 GOBLE.apk --title "GOBLE 1.4.2" --notes "GOBLE OFFLINE on-device model download, Google sign-in sync Android+iPhone, offline voice, HTML to APK conversion, worker app knowledge. Maker Mido." || gh release upload v1.4 GOBLE.apk --clobber
       - name: Publish public release
         env:
           DOWNLOADS_PAT: ${{ secrets.DOWNLOADS_PAT }}
         run: |
-          if [ -n "$DOWNLOADS_PAT" ]; then GH_TOKEN="$DOWNLOADS_PAT" gh release create v1.4 GOBLE.apk --repo mido-mb/goble-downloads --title "GOBLE 1.4" --notes "GOBLE OFFLINE, Google sync, offline voice, HTML to APK. Maker Mido. Download GOBLE.apk below." || GH_TOKEN="$DOWNLOADS_PAT" gh release upload v1.4 GOBLE.apk --repo mido-mb/goble-downloads --clobber; fi
+          if [ -n "$DOWNLOADS_PAT" ]; then GH_TOKEN="$DOWNLOADS_PAT" gh release create v1.4.2 GOBLE.apk --repo mido-mb/goble-downloads --title "GOBLE 1.4.2" --notes "GOBLE OFFLINE, Google sync, offline voice, HTML to APK. Maker Mido. Download GOBLE.apk below." || GH_TOKEN="$DOWNLOADS_PAT" gh release upload v1.4 GOBLE.apk --repo mido-mb/goble-downloads --clobber; fi
