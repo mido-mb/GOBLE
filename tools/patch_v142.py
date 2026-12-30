@@ -539,3 +539,19 @@ if '\noutFile\n}' not in s:
 \2''', 'convert return v2')
 write(p, s)
 print('repair v2 done')
+
+
+# repair v3
+p = 'app/src/main/java/com/example/ui/screens/GobleArtifactsScreen.kt'
+s = read(p)
+s = s.replace('var selectedGroupId by remember { mutableStateOf<String?>(null) }\n}\n}\n', 'var selectedGroupId by remember { mutableStateOf<String?>(null) }\n')
+if 'import com.example.extra.BuiltApkSection' not in s:
+    s = s.replace('import com.example.R\n', 'import com.example.R\nimport com.example.extra.BuiltApkSection\nimport com.example.extra.ConvertToApkDialog\n', 1)
+if 'item { BuiltApkSection() }' not in s:
+    anchor = '        item {\n            Column(\n                modifier = Modifier\n                    .fillMaxWidth()\n                    .widthIn(max = 720.dp),'
+    s = s.replace(anchor, '        item { BuiltApkSection() }\n' + anchor, 1)
+if 'ConvertToApkDialog(name = activeVersion.title' not in s:
+    anchor = '                    IsolatedHtmlWebView(\n                        htmlContent = editorValue.text,\n                        modifier = Modifier.weight(1f).fillMaxWidth(),\n                    )'
+    s = s.replace(anchor, anchor + '\n                    Button(onClick = { showConvert = true }, modifier = Modifier.fillMaxWidth().padding(10.dp)) { Text("📦 بناء APK — الاسم والأيقونة") }\n                    if (showConvert) ConvertToApkDialog(name = activeVersion.title, html = editorValue.text, onDismiss = { showConvert = false })', 1)
+write(p, s)
+print('repair v3 done')
