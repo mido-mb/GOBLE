@@ -6,7 +6,7 @@ def read(p):
 def write(p, s):
     pathlib.Path(p).write_text(s, encoding='utf-8'); print('wrote', p)
 def sub(s, pat, repl, label, flags=0):
-    s2, n = re.subn(pat, lambda m: repl.replace('\1', (m.group(1) or '') if (m.lastindex or 0) >= 1 else '').replace('\2', (m.group(2) or '') if (m.lastindex or 0) >= 2 else ''), s, flags=flags)
+    s2, n = re.subn(pat, lambda m: repl.replace(chr(92)+'1', (m.group(1) or '') if (m.lastindex or 0) >= 1 else '').replace(chr(92)+'2', (m.group(2) or '') if (m.lastindex or 0) >= 2 else ''), s, flags=flags)
     print(('OK  ' if n else 'MISS'), label, n)
     return s2
 
@@ -14,7 +14,7 @@ def sub(s, pat, repl, label, flags=0):
 for p in ['app/build.gradle.kts']:
     s = read(p)
     s = sub(s, r'versionCode\s*=\s*\d+', 'versionCode = 7', 'versionCode')
-    s = sub(s, r'versionName\s*=\s*"[^"]+"', 'versionName = "1.4.2"', 'versionName')
+    s = sub(s, r'versionname\s*=\s*"[^"]+"', 'versionName = "1.4.2"', 'versionName')
     write(p, s)
 
 # ---------- native engine: keep model+context loaded, chunked prefill, KV q8, flash attn ----------
