@@ -523,3 +523,19 @@ s = read(p)
 s = s.replace(BS + '1, icon:', ', icon:').replace('" ' + BS + '2;', '" };').replace(BS + '2;', '};')
 write(p, s)
 print('repair v1 done')
+
+# repair v2
+for p in ['app/src/main/java/com/example/extra/GobleExtra.kt', 'app/src/main/java/com/example/ui/screens/GobleArtifactsScreen.kt']:
+    s = read(p)
+    s = re.sub(r'(?m)^[ \t]*' + re.escape(BS) + r'[12][ \t]*\n', '', s)
+    s = s.replace(BS + '1', '').replace(BS + '2', '')
+    write(p, s)
+p = 'app/src/main/java/com/example/extra/GobleExtra.kt'
+s = read(p)
+s = re.sub(r'(suspend fun convertAndInstall[^\{]*\{\s*)withContext\(Dispatchers\.IO\)', r'\1return withContext(Dispatchers.IO)', s)
+s = s.replace('return outFile\nwithContext(Dispatchers.Main)', 'withContext(Dispatchers.Main)')
+if '\noutFile\n}' not in s:
+    s = sub(s, r'(context\.startActivity\(intent\)\n)(\})', r'''\1outFile
+\2''', 'convert return v2')
+write(p, s)
+print('repair v2 done')
