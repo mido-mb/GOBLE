@@ -26,13 +26,13 @@ jobs:
           python3 - <<'PY'
           import pathlib, re
           w = pathlib.Path('worker/src/index.ts'); s = w.read_text()
-          s = re.sub(r'latestVersionCode:\s*\d+', 'latestVersionCode:5', s)
-          s = re.sub(r"latestVersionName:\s*'[^']*'", "latestVersionName:'1.4'", s)
+          s = re.sub(r'latestVersionCode:\s*\d+', 'latestVersionCode:6', s)
+          s = re.sub(r"latestVersionName:\s*'[^']*'", "latestVersionName:'1.4.1'", s)
           s = s.replace('releases/download/v1.3/GOBLE.apk', 'releases/download/v1.4/GOBLE.apk')
           w.write_text(s)
           g = pathlib.Path('app/build.gradle.kts'); t = g.read_text()
-          t = re.sub(r'versionCode\s*=\s*\d+', 'versionCode = 5', t)
-          t = re.sub(r'versionName\s*=\s*"[^"]*"', 'versionName = "1.4"', t)
+          t = re.sub(r'versionCode\s*=\s*\d+', 'versionCode = 6', t)
+          t = re.sub(r'versionName\s*=\s*"[^"]*"', 'versionName = "1.4.1"', t)
           g.write_text(t)
           print('version 1.4 set')
           PY
