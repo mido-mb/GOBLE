@@ -99,6 +99,7 @@ val AVAILABLE_MODEL_OPTIONS = listOf(
     GobleModelOption("gemini-3.5-flash-lite", "GOBLE سريع", "استجابة سريعة ومتوازنة للاستخدام اليومي"),
     GobleModelOption("gemini-2.5-pro", "GOBLE متعمق", "تحليل أعمق للبرمجة والمسائل المعقدة"),
     GobleModelOption("gemini-3.5-flash-lite-lite", "GOBLE خفيف", "أقل استهلاك وأسرع رد للأسئلة القصيرة"),
+    GobleModelOption("goble-offline", "GOBLE OFFLINE", "نموذج محلي بدون إنترنت — حمّله أولاً من الأدوات"),
 )
 
 enum class ServerStatus {
