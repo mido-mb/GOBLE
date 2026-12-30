@@ -1,0 +1,62 @@
+name: Bench latency
+on:
+  workflow_dispatch:
+    inputs:
+      label:
+        description: Label
+        default: manual
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Measure live Worker latency
+        run: |
+          python3 - <<'PY'
+          import json, time, urllib.request
+          BASE='https://goble.mido11mb.workers.dev'
+          def stream(name, prompt, web=True):
+              body=json.dumps({'prompt':prompt,'contents':[{'role':'user','parts':[{'text':prompt}]}],'systemInstruction':'You are GOBLE, a helpful assistant. Answer briefly.','model':'gemini-3.5-flash-lite','webSearch':web,'maxOutputTokens':512}).encode()
+              req=urllib.request.Request(BASE+'/v1/chat/stream',data=body,headers={'Content-Type':'application/json'})
+              t0=time.time(); first=None; headers=None; chars=0; snippet=''; status=None; model=None
+              try:
+                  with urllib.request.urlopen(req,timeout=120) as r:
+                      status=r.status; headers=time.time()-t0; model=r.headers.get('x-model-used')
+                      for raw in r:
+                          line=raw.decode('utf-8','ignore').strip()
+                          if not line.startswith('data:'): continue
+                          try:
+                              d=json.loads(line[5:].strip())
+                              txt=''.join(p.get('text','') for c in d.get('candidates',[]) for p in c.get('content',{}).get('parts',[]))
+                          except Exception:
+                              txt=''
+                          if txt:
+                              if first is None: first=time.time()-t0
+                              chars+=len(txt); snippet=(snippet+txt)[:160]
+              except Exception as e:
+                  print(json.dumps({'case':name,'error':str(e),'total_s':round(time.time()-t0,3)}),flush=True); return
+              print(json.dumps({'case':name,'status':status,'model':model,'headers_s':round(headers,3) if headers else None,'first_token_s':round(first,3) if first else None,'total_s':round(time.time()-t0,3),'chars':chars,'snippet':snippet}),flush=True)
+          def task():
+              prompt='Say hi in one short sentence.'
+              body=json.dumps({'prompt':prompt,'systemInstruction':'You are GOBLE. Answer briefly.','model':'gemini-3.5-flash-lite','webSearch':True}).encode()
+              req=urllib.request.Request(BASE+'/tasks',data=body,headers={'Content-Type':'application/json'})
+              t0=time.time()
+              try:
+                  with urllib.request.urlopen(req,timeout=30) as r: d=json.loads(r.read())
+                  tid=d['id']; print(json.dumps({'case':'task_created','s':round(time.time()-t0,3),'id':tid}),flush=True)
+                  while time.time()-t0<120:
+                      with urllib.request.urlopen(BASE+'/tasks/'+tid,timeout=30) as r: s=json.loads(r.read())
+                      if s.get('status') in ('completed','failed'):
+                          print(json.dumps({'case':'task_done','status':s.get('status'),'total_s':round(time.time()-t0,3),'snippet':str(s.get('result',''))[:160]}),flush=True); return
+                      time.sleep(0.25)
+              except Exception as e:
+                  print(json.dumps({'case':'task','error':str(e),'total_s':round(time.time()-t0,3)}),flush=True)
+          t0=time.time()
+          try:
+              with urllib.request.urlopen(BASE+'/',timeout=30) as r: print('health',r.status,round(time.time()-t0,3),r.read()[:200],flush=True)
+          except Exception as e: print('health error',e,flush=True)
+          for i in range(3): stream(f'simple-{i+1}','Say hi in one short sentence.')
+          stream('math','What is 17+25? Answer with just the number.')
+          stream('fresh-news','What is one top news headline today? Answer in one short sentence with the source name.')
+          task()
+          PY
