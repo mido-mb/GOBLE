@@ -40,9 +40,9 @@ jobs:
                   changed.append(str(p))
           print('changed:', changed)
           gradle = pathlib.Path('app/build.gradle.kts').read_text()
-          assert 'versionCode = 8' in gradle and '1.4.3' in gradle, 'gradle version not bumped'
+          assert re.search(r'versionCode\s*=\s*8\b', gradle) and '1.4.3' in gradle, 'gradle version not bumped'
           worker = pathlib.Path('worker/src/index.ts').read_text()
-          assert 'latestVersionCode: 8' in worker and '1.4.3' in worker, 'worker version not bumped'
+          assert re.search(r'latestVersionCode\s*:\s*8\b', worker) and '1.4.3' in worker, 'worker version not bumped'
           build = pathlib.Path('.github/workflows/build.yml').read_text()
           assert 'v1.4.3' in build and '1.4.2' not in build, 'build workflow not bumped'
           print('version bump OK')
