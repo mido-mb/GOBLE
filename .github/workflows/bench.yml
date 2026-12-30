@@ -58,7 +58,7 @@ jobs:
               rq=urllib.request.Request(BASE+'/',headers=H)
               with urllib.request.urlopen(rq,timeout=30) as r: print('health',r.status,round(time.time()-t0,3),r.read()[:200],flush=True)
           except Exception as e: print('health error',e,flush=True)
-          stream('fresh-news','What is one top news headline today? Answer in one short sentence with the source name.'); for i in range(3): stream(f'simple-{i+1}','Say hi in one short sentence.')
+          stream('fresh-news','What is one top news headline today? Answer in one short sentence with the source name.'); [stream(f'simple-{i+1}','Say hi in one short sentence.') for i in range(3)]
           stream('think-none','Say hi in one short sentence.',mode='none'); stream('think-budget','Say hi in one short sentence.',mode='budget'); stream('math','What is 17+25? Answer with just the number.')
           stream('fresh-news','What is one top news headline today? Answer in one short sentence with the source name.')
           task()
