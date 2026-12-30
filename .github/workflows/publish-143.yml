@@ -1,28 +1,46 @@
-name: Publish 1.4.3 bump
+name: Remove iPhone version
 on:
   workflow_dispatch:
 permissions:
   contents: write
-  actions: write
 jobs:
-  bump:
+  remove:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Bump version to 1.4.3
+      - name: Remove iOS code and references
         run: |
           python3 - <<'PY'
-          import pathlib, re
+          import pathlib, re, shutil
           root = pathlib.Path('.')
-          changed = []
-          skip_dirs = {'.git', 'ios'}
+          # Delete iOS code folders and iOS-only files
+          for d in ['ios', 'iOS', 'iphone']:
+              p = root / d
+              if p.exists():
+                  shutil.rmtree(p); print('deleted dir', d)
+          for p in list(root.rglob('*')):
+              if '.git' in p.parts or '.github' in p.parts:
+                  continue
+              name = p.name.lower()
+              if p.is_file() and ('ios' in name or 'iphone' in name or name.endswith('.ipa')):
+                  p.unlink(); print('deleted file', p)
+          if pathlib.Path('PARITY_AUDIT.md').exists():
+              pathlib.Path('PARITY_AUDIT.md').unlink(); print('deleted PARITY_AUDIT.md')
           skip_ext = {'.png','.jpg','.jpeg','.webp','.ico','.apk','.jar','.so','.bin','.gguf','.ttf','.otf','.woff','.woff2','.zip','.keystore','.jks'}
+          phrases = [
+              ('Android and iPhone', 'Android'),
+              ('Android or iPhone', 'Android'),
+              ('iPhone and Android', 'Android'),
+              ('iPhone or Android', 'Android'),
+              ('APK / IPA', 'APK'),
+              ('APK/IPA', 'APK'),
+              ('APK or IPA', 'APK'),
+              ('IPA / APK', 'APK'),
+              ('1.4.2', '1.4.3'),
+          ]
+          changed = []
           for p in root.rglob('*'):
-              if not p.is_file():
-                  continue
-              if any(part in skip_dirs for part in p.parts):
-                  continue
-              if p.name == 'publish-143.yml':
+              if not p.is_file() or '.git' in p.parts or '.github' in p.parts:
                   continue
               if p.suffix.lower() in skip_ext:
                   continue
@@ -31,32 +49,23 @@ jobs:
               except Exception:
                   continue
               o = s
-              s = s.replace('GOBLE 1.4.2: offline model, Google sync, HTML to APK, worker knowledge', 'GOBLE 1.4.3: updated branding and native llama engine performance')
-              s = s.replace('1.4.2', '1.4.3')
-              s = re.sub(r'((?:VERSION_CODE|version_code|latestVersionCode|versionCode)\s*[:=]\s*)7\b', r'\g<1>8', s)
-              s = re.sub(r'("versionCode"\s*:\s*)7\b', r'\g<1>8', s)
+              if p.suffix.lower() in {'.html', '.md'} or p.name == '.gitignore':
+                  lines = s.splitlines(True)
+                  lines = [ln for ln in lines if not any(k in ln for k in ['ipaBtn', 'AltStore', '.ipa', 'phone_iphone', 'GOBLE.ipa'])]
+                  s = ''.join(lines)
+              for a, b in phrases:
+                  s = s.replace(a, b)
               if s != o:
-                  p.write_text(s, encoding='utf-8')
-                  changed.append(str(p))
+                  p.write_text(s, encoding='utf-8'); changed.append(str(p))
           print('changed:', changed)
-          gradle = pathlib.Path('app/build.gradle.kts').read_text()
-          assert re.search(r'versionCode\s*=\s*8\b', gradle) and '1.4.3' in gradle, 'gradle version not bumped'
-          worker = pathlib.Path('worker/src/index.ts').read_text()
-          assert re.search(r'latestVersionCode\s*:\s*8\b', worker) and '1.4.3' in worker, 'worker version not bumped'
-          build = pathlib.Path('.github/workflows/build.yml').read_text()
-          assert 'v1.4.3' in build and '1.4.2' not in build, 'build workflow not bumped'
-          print('version bump OK')
           PY
+          echo '--- remaining iOS references (excluding .git/.github) ---'
+          grep -RInE 'iPhone|AltStore|\.ipa|\bios\b|آيفون' --exclude-dir=.git --exclude-dir=.github . | head -n 200 || true
       - name: Commit and push
         run: |
-          rm .github/workflows/publish-143.yml
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
+          git add -A -- ':!.github'
           git diff --cached --stat
-          git commit -m "GOBLE 1.4.3: updated branding and native llama engine performance"
+          git commit -m "Remove iPhone version, keep Android app, website and server" || echo 'nothing to commit'
           git push
-      - name: Trigger Android build
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh workflow run build.yml --ref main
