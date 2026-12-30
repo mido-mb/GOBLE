@@ -277,12 +277,12 @@ object HtmlConvert {
             val outFile = File(BuiltApkStore.dir(context), name.replace(Regex("[^A-Za-z0-9_-]"), "_").ifBlank { "app" } + ".apk")
             val c3 = (URL(url).openConnection() as HttpURLConnection).apply { instanceFollowRedirects = true; connectTimeout = 30000; readTimeout = 120000 }
             c3.inputStream.use { input -> FileOutputStream(outFile).use { input.copyTo(it) } }
-return outFile
             withContext(Dispatchers.Main) {
                 val uri = FileProvider.getUriForFile(context, context.packageName + ".fileprovider", outFile)
                 val intent = Intent(Intent.ACTION_VIEW).apply { setDataAndType(uri, "application/vnd.android.package-archive"); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK) }
                 context.startActivity(intent)
             }
+        outFile
         }
     }
 }
