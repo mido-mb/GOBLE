@@ -107,10 +107,12 @@ data class GobleModelOption(
     val descAr: String,
 )
 
+const val DEFAULT_MODEL_ID = "gemini-3.5-flash-lite"
+
 val AVAILABLE_MODEL_OPTIONS = listOf(
-    GobleModelOption("gemini-3.5-flash-lite", "GOBLE سريع", "استجابة سريعة ومتوازنة للاستخدام اليومي"),
-    GobleModelOption("gemini-2.5-pro", "GOBLE متعمق", "تحليل أعمق للبرمجة والمسائل المعقدة"),
-    GobleModelOption("gemini-3.5-flash-lite-lite", "GOBLE خفيف", "أقل استهلاك وأسرع رد للأسئلة القصيرة"),
+    GobleModelOption("gemini-3.5-flash-lite", "GOBLE LIT", "سريع — استجابة سريعة ومتوازنة للاستخدام اليومي"),
+    GobleModelOption("gemini-2.5-pro", "GOBLE X", "متعمق — تحليل أعمق للبرمجة والمسائل المعقدة"),
+    GobleModelOption("gemini-3.5-flash-lite-lite", "GOBLE Y", "أقل استهلاك وأسرع رد للأسئلة القصيرة"),
 )
 
 enum class ServerStatus {
@@ -160,7 +162,7 @@ data class PendingAttachment(
 data class GoblePreferences(
     val userName: String = "",
     val serverUrl: String = "https://goble.mido11mb.workers.dev",
-    val modelName: String = "gemini-3.5-flash-lite",
+    val modelName: String = DEFAULT_MODEL_ID,
     val hasActivationToken: Boolean = false,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val accentPreset: AccentPreset = AccentPreset.SLATE,

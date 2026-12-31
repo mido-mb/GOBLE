@@ -521,12 +521,11 @@ class GobleViewModel(
         repository.setThemeMode(mode)
     }
 
-    fun cycleQuickTheme() = viewModelScope.launch {
-        val next = when (preferences.value.themeMode) {
-            ThemeMode.SYSTEM -> ThemeMode.LIGHT
-            ThemeMode.LIGHT -> ThemeMode.DARK
-            ThemeMode.DARK -> ThemeMode.AMOLED
-            ThemeMode.AMOLED -> ThemeMode.SYSTEM
+    fun cycleQuickTheme(isCurrentlyDark: Boolean? = null) = viewModelScope.launch {
+        val next = when {
+            isCurrentlyDark != null -> if (isCurrentlyDark) ThemeMode.LIGHT else ThemeMode.DARK
+            preferences.value.themeMode == ThemeMode.LIGHT -> ThemeMode.DARK
+            else -> ThemeMode.LIGHT
         }
         repository.setThemeMode(next)
     }

@@ -10,6 +10,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateOffsetAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -20,6 +21,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -31,6 +33,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.absoluteOffset
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -38,6 +42,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -55,8 +60,10 @@ import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.TableChart
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -67,6 +74,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -82,8 +90,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -121,7 +132,12 @@ import com.example.ui.theme.goblePressScale
 import com.example.ui.theme.rememberGobleFeedback
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.sin
 import java.util.Locale
 
 private enum class ComposerActionState { MIC, SEND, STOP }
@@ -169,9 +185,20 @@ fun GobleComposerBar(
     var isFocused by remember { mutableStateOf(false) }
     var attachMenuOpen by remember { mutableStateOf(false) }
     var showAttachPopup by remember { mutableStateOf(false) }
+    var isHoldingAttachFromPlus by remember { mutableStateOf(false) }
+    var attachButtonPressed by remember { mutableStateOf(false) }
+    var attachActiveIndex by remember { mutableIntStateOf(-1) }
+    var attachBubbleVisible by remember { mutableStateOf(false) }
+    val attachPopupRelOffset = remember { FloatArray(2) }
+    val attachPopupPlaced = remember { booleanArrayOf(false) }
+    val attachMenuWidthRef = remember { FloatArray(1) }
     val popupProgress = remember { Animatable(0f) }
 
     fun closeAttachMenu(afterClose: (() -> Unit)? = null) {
+        attachBubbleVisible = false
+        attachActiveIndex = -1
+        isHoldingAttachFromPlus = false
+        attachPopupPlaced[0] = false
         if (!attachMenuOpen && !showAttachPopup) {
             afterClose?.invoke()
             return
@@ -296,15 +323,58 @@ fun GobleComposerBar(
                 }
             }
 
-            // Main Floating Composer Box (26dp radius, glowing border on focus, smooth animateContentSize)
+            // Response style pill chip matching reference design above composer bar
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 6.dp, start = 4.dp),
+                horizontalArrangement = Arrangement.Start,
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = tokens.surface.copy(alpha = if (tokens.isDark) 0.78f else 0.90f),
+                    border = BorderStroke(1.dp, tokens.border.copy(alpha = 0.72f)),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .goblePressScale()
+                        .clip(RoundedCornerShape(999.dp))
+                        .clickable {
+                            feedback.perform(GobleFeedbackEvent.TAP)
+                            onCycleStyle()
+                        }
+                        .testTag("composer_response_style_chip"),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Tune,
+                            contentDescription = null,
+                            tint = tokens.textSecondary,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = "أسلوب الرد: ${responseStyle.labelAr}",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = tokens.textPrimary,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+
+            // Main Floating Composer Box (28dp pill radius, glowing border on focus, smooth animateContentSize)
             val composerBorderBrush = if (!isFocused && !isListening && tokens.liquidGlass) {
                 tokens.glassBorderBrush()
             } else {
                 Brush.linearGradient(listOf(borderColor, borderColor))
             }
             Surface(
-                shape = RoundedCornerShape(26.dp),
-                color = if (tokens.liquidGlass) tokens.surface else tokens.surface.copy(alpha = 0.96f),
+                shape = RoundedCornerShape(28.dp),
+                color = if (tokens.liquidGlass) tokens.surface else tokens.surface.copy(alpha = if (tokens.isDark) 0.88f else 0.96f),
                 border = BorderStroke(borderWidth, composerBorderBrush),
                 shadowElevation = if (tokens.liquidGlass) 10.dp else 4.dp,
                 modifier = Modifier
@@ -418,14 +488,142 @@ fun GobleComposerBar(
                             .padding(horizontal = 2.dp, vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        val attachItems = listOf(
+                            AttachMenuEntry(Icons.Rounded.PhotoCamera, "كاميرا فورية", "attach_popup_camera") {
+                                closeAttachMenu { onPickCamera() }
+                            },
+                            AttachMenuEntry(Icons.Rounded.Image, "صورة", "attach_popup_photo") {
+                                closeAttachMenu { onPickPhoto() }
+                            },
+                            AttachMenuEntry(Icons.Rounded.Videocam, "فيديو", "attach_popup_video") {
+                                closeAttachMenu { onPickVideo() }
+                            },
+                            AttachMenuEntry(Icons.Rounded.PictureAsPdf, "ملف PDF", "attach_popup_pdf") {
+                                closeAttachMenu { onPickPdf() }
+                            },
+                            AttachMenuEntry(Icons.Rounded.InsertDriveFile, "ملف", "attach_popup_file") {
+                                closeAttachMenu { onPickFile() }
+                            },
+                        )
+                        val currentAttachItems by rememberUpdatedState(attachItems)
+                        val currentAttachMenuOpen by rememberUpdatedState(attachMenuOpen)
+                        val attachItemHeightPx = remember(density) { with(density) { 50.dp.toPx() } }
+                        val attachMenuPadPx = remember(density) { with(density) { 6.dp.toPx() } }
+                        val attachGapPx = remember(density) { with(density) { 10.dp.toPx() } }
+                        val attachCancelMarginPx = remember(density) { with(density) { 56.dp.toPx() } }
+                        val attachTouchSlopPx = remember(density) { with(density) { 10.dp.toPx() } }
+                        val plusScale by animateFloatAsState(
+                            targetValue = if (attachButtonPressed || isHoldingAttachFromPlus) 0.90f else 1f,
+                            animationSpec = spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMedium),
+                            label = "plus_hold_scale",
+                        )
+
                         Box {
-                            IconButton(
-                                onClick = {
-                                    feedback.perform(GobleFeedbackEvent.TAP)
-                                    toggleAttachMenu()
-                                },
+                            Box(
+                                contentAlignment = Alignment.Center,
                                 modifier = Modifier
-                                    .goblePressScale()
+                                    .size(48.dp)
+                                    .clip(CircleShape)
+                                    .graphicsLayer {
+                                        scaleX = plusScale
+                                        scaleY = plusScale
+                                    }
+                                    .pointerInput(isRtl) {
+                                        awaitEachGesture {
+                                            val down = awaitFirstDown(requireUnconsumed = false)
+                                            attachButtonPressed = true
+                                            val startX = down.position.x
+                                            val startY = down.position.y
+                                            var releasedEarly = false
+                                            val holdTimeout = minOf(viewConfiguration.longPressTimeoutMillis, 280L)
+
+                                            withTimeoutOrNull(holdTimeout) {
+                                                while (true) {
+                                                    val event = awaitPointerEvent()
+                                                    val change = event.changes.firstOrNull { it.id == down.id } ?: event.changes.firstOrNull()
+                                                    if (change == null || !change.pressed) {
+                                                        releasedEarly = true
+                                                        return@withTimeoutOrNull true
+                                                    }
+                                                    if (hypot(
+                                                            (change.position.x - startX).toDouble(),
+                                                            (change.position.y - startY).toDouble(),
+                                                        ) > attachTouchSlopPx
+                                                    ) {
+                                                        return@withTimeoutOrNull false
+                                                    }
+                                                }
+                                            }
+
+                                            if (releasedEarly) {
+                                                attachButtonPressed = false
+                                                feedback.perform(GobleFeedbackEvent.TAP)
+                                                toggleAttachMenu()
+                                                return@awaitEachGesture
+                                            }
+
+                                            // Long-press or upward drag started -> open menu & track finger continuously!
+                                            isHoldingAttachFromPlus = true
+                                            if (!currentAttachMenuOpen) {
+                                                openAttachMenu()
+                                            }
+                                            feedback.perform(GobleFeedbackEvent.TAP)
+
+                                            var lastIdx = -1
+                                            var everEnteredOption = false
+
+                                            while (true) {
+                                                val event = awaitPointerEvent()
+                                                val change = event.changes.firstOrNull { it.id == down.id } ?: event.changes.firstOrNull()
+                                                if (change == null || !change.pressed) {
+                                                    val finalIdx = attachActiveIndex
+                                                    attachBubbleVisible = false
+                                                    attachActiveIndex = -1
+                                                    attachButtonPressed = false
+                                                    isHoldingAttachFromPlus = false
+                                                    if (finalIdx in currentAttachItems.indices) {
+                                                        feedback.perform(GobleFeedbackEvent.TAP)
+                                                        currentAttachItems[finalIdx].onClick()
+                                                    } else if (everEnteredOption) {
+                                                        closeAttachMenu()
+                                                    }
+                                                    break
+                                                }
+                                                change.consume()
+                                                val list = currentAttachItems
+                                                val totalHeightPx = attachItemHeightPx * list.size
+                                                val relTopPx = if (attachPopupPlaced[0]) {
+                                                    attachPopupRelOffset[1]
+                                                } else {
+                                                    -(attachGapPx + attachMenuPadPx * 2f + totalHeightPx)
+                                                }
+                                                val localY = change.position.y - (relTopPx + attachMenuPadPx)
+                                                val outHoriz = if (attachPopupPlaced[0] && attachMenuWidthRef[0] > 0f) {
+                                                    val localX = change.position.x - (attachPopupRelOffset[0] + attachMenuPadPx)
+                                                    localX < -attachCancelMarginPx || localX > attachMenuWidthRef[0] + attachCancelMarginPx
+                                                } else {
+                                                    false
+                                                }
+                                                val outVert = localY < -attachCancelMarginPx || localY > totalHeightPx + attachCancelMarginPx
+                                                val nextIdx = if (!outHoriz && !outVert && localY in 0f..totalHeightPx) {
+                                                    (localY / attachItemHeightPx).toInt().coerceIn(0, list.lastIndex)
+                                                } else {
+                                                    -1
+                                                }
+                                                if (nextIdx >= 0) {
+                                                    everEnteredOption = true
+                                                }
+                                                if (nextIdx != lastIdx) {
+                                                    lastIdx = nextIdx
+                                                    attachActiveIndex = nextIdx
+                                                    attachBubbleVisible = nextIdx >= 0
+                                                    if (nextIdx >= 0) {
+                                                        feedback.perform(GobleFeedbackEvent.TAP)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
                                     .testTag("composer_attach_button"),
                             ) {
                                 Icon(
@@ -443,12 +641,17 @@ fun GobleComposerBar(
                                     AboveStartPopupPositionProvider(
                                         gapPx = with(density) { 10.dp.roundToPx() },
                                         marginPx = with(density) { 12.dp.roundToPx() },
+                                        onPlaced = { relLeft, relTop ->
+                                            attachPopupRelOffset[0] = relLeft
+                                            attachPopupRelOffset[1] = relTop
+                                            attachPopupPlaced[0] = true
+                                        },
                                     )
                                 }
                                 Popup(
                                     popupPositionProvider = positionProvider,
-                                    onDismissRequest = { closeAttachMenu() },
-                                    properties = PopupProperties(focusable = true),
+                                    onDismissRequest = { if (!isHoldingAttachFromPlus) closeAttachMenu() },
+                                    properties = PopupProperties(focusable = !isHoldingAttachFromPlus),
                                 ) {
                                     val p = popupProgress.value
                                     val risePx = with(density) { 16.dp.toPx() }
@@ -471,26 +674,16 @@ fun GobleComposerBar(
                                             }
                                             .testTag("composer_attach_popup"),
                                     ) {
-                                        val attachItems = listOf(
-                                            AttachMenuEntry(Icons.Rounded.PhotoCamera, "كاميرا فورية", "attach_popup_camera") {
-                                                closeAttachMenu { onPickCamera() }
-                                            },
-                                            AttachMenuEntry(Icons.Rounded.Image, "صورة", "attach_popup_photo") {
-                                                closeAttachMenu { onPickPhoto() }
-                                            },
-                                            AttachMenuEntry(Icons.Rounded.Videocam, "فيديو", "attach_popup_video") {
-                                                closeAttachMenu { onPickVideo() }
-                                            },
-                                            AttachMenuEntry(Icons.Rounded.PictureAsPdf, "ملف PDF", "attach_popup_pdf") {
-                                                closeAttachMenu { onPickPdf() }
-                                            },
-                                            AttachMenuEntry(Icons.Rounded.InsertDriveFile, "ملف", "attach_popup_file") {
-                                                closeAttachMenu { onPickFile() }
-                                            },
-                                        )
                                         SlidingBubbleAttachMenu(
                                             items = attachItems,
                                             progress = p,
+                                            activeIndex = attachActiveIndex,
+                                            bubbleVisible = attachBubbleVisible,
+                                            onActiveChange = { idx, visible ->
+                                                attachActiveIndex = idx
+                                                attachBubbleVisible = visible
+                                            },
+                                            onMenuWidthMeasured = { attachMenuWidthRef[0] = it },
                                         )
                                     }
                                 }
@@ -650,6 +843,7 @@ fun GobleComposerBar(
 private class AboveStartPopupPositionProvider(
     private val gapPx: Int,
     private val marginPx: Int,
+    private val onPlaced: (relLeftPx: Float, relTopPx: Float) -> Unit = { _, _ -> },
 ) : PopupPositionProvider {
     override fun calculatePosition(
         anchorBounds: IntRect,
@@ -672,6 +866,7 @@ private class AboveStartPopupPositionProvider(
                 (windowSize.height - popupContentSize.height - marginPx).coerceAtLeast(marginPx),
             )
         }
+        onPlaced((x - anchorBounds.left).toFloat(), (y - anchorBounds.top).toFloat())
         return IntOffset(x, y)
     }
 }
@@ -687,6 +882,10 @@ private data class AttachMenuEntry(
 private fun SlidingBubbleAttachMenu(
     items: List<AttachMenuEntry>,
     progress: Float,
+    activeIndex: Int,
+    bubbleVisible: Boolean,
+    onActiveChange: (index: Int, visible: Boolean) -> Unit,
+    onMenuWidthMeasured: (Float) -> Unit = {},
 ) {
     val tokens = LocalGobleColors.current
     val feedback = rememberGobleFeedback()
@@ -697,8 +896,6 @@ private fun SlidingBubbleAttachMenu(
     val cancelMarginPx = remember(density) { with(density) { 44.dp.toPx() } }
     val touchSlopPx = remember(density) { with(density) { 10.dp.toPx() } }
 
-    var activeIndex by remember { mutableIntStateOf(-1) }
-    var bubbleVisible by remember { mutableStateOf(false) }
     var containerWidthPx by remember { mutableFloatStateOf(0f) }
 
     val clampedTargetIndex = activeIndex.coerceIn(0, (items.size - 1).coerceAtLeast(0))
@@ -732,11 +929,15 @@ private fun SlidingBubbleAttachMenu(
     )
 
     val currentItems by rememberUpdatedState(items)
+    val currentOnActiveChange by rememberUpdatedState(onActiveChange)
 
     Box(
         modifier = Modifier
             .padding(6.dp)
-            .onSizeChanged { containerWidthPx = it.width.toFloat() }
+            .onSizeChanged {
+                containerWidthPx = it.width.toFloat()
+                onMenuWidthMeasured(it.width.toFloat())
+            }
             .pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
@@ -777,17 +978,15 @@ private fun SlidingBubbleAttachMenu(
                     }
 
                     // Long-press timeout elapsed or user began sliding -> launch liquid bubble!
-                    bubbleVisible = true
-                    activeIndex = initialIdx
+                    currentOnActiveChange(initialIdx, true)
                     feedback.perform(GobleFeedbackEvent.TAP)
 
                     while (true) {
                         val event = awaitPointerEvent()
                         val change = event.changes.firstOrNull { it.id == down.id } ?: event.changes.firstOrNull()
                         if (change == null || !change.pressed) {
-                            val finalIdx = activeIndex
-                            bubbleVisible = false
-                            activeIndex = -1
+                            val finalIdx = lastIdx
+                            currentOnActiveChange(-1, false)
                             if (finalIdx in currentItems.indices) {
                                 feedback.perform(GobleFeedbackEvent.TAP)
                                 currentItems[finalIdx].onClick()
@@ -804,7 +1003,7 @@ private fun SlidingBubbleAttachMenu(
                         val nextIdx = if (outOfBounds) -1 else indexForY(py)
                         if (nextIdx != lastIdx) {
                             lastIdx = nextIdx
-                            activeIndex = nextIdx
+                            currentOnActiveChange(nextIdx, nextIdx >= 0)
                             if (nextIdx >= 0) {
                                 feedback.perform(GobleFeedbackEvent.TAP)
                             }
@@ -908,24 +1107,45 @@ private fun SlidingBubbleAttachMenu(
     }
 }
 
+private const val ASSISTANT_FAN_RADIUS_DP = 114f
+private const val ASSISTANT_AVATAR_SIZE_DP = 52f
+
+private fun assistantFanAngleDeg(
+    index: Int,
+    count: Int,
+    isRtl: Boolean,
+): Float {
+    val rtlDeg = when {
+        count <= 1 -> -90f
+        count == 2 -> if (index == 0) -90f else -40f
+        count == 3 -> when (index) {
+            0 -> -90f
+            1 -> -54f
+            else -> -18f
+        }
+        else -> {
+            val fraction = index.toFloat() / (count - 1).toFloat()
+            -90f + fraction * 72f
+        }
+    }
+    return if (isRtl) rtlDeg else (-180f - rtlDeg)
+}
+
 private fun assistantFanOffsetDp(
     index: Int,
     count: Int,
     isRtl: Boolean,
+    radiusDp: Float = ASSISTANT_FAN_RADIUS_DP,
 ): Pair<Float, Float> {
-    val dir = if (isRtl) 1f else -1f
-    return when (count) {
-        1 -> (0f * dir) to -92f
-        2 -> when (index) {
-            0 -> (0f * dir) to -98f
-            else -> (76f * dir) to -76f
-        }
-        else -> when (index) {
-            0 -> (-4f * dir) to -104f
-            1 -> (68f * dir) to -86f
-            else -> (126f * dir) to -44f
-        }
-    }
+    val rad = Math.toRadians(assistantFanAngleDeg(index, count, isRtl).toDouble())
+    return (radiusDp * cos(rad)).toFloat() to (radiusDp * sin(rad)).toFloat()
+}
+
+private fun angleDiffDeg(a: Float, b: Float): Float {
+    var diff = (a - b) % 360f
+    if (diff > 180f) diff -= 360f
+    if (diff < -180f) diff += 360f
+    return abs(diff)
 }
 
 private class AssistantFanPopupPositionProvider(
@@ -982,8 +1202,48 @@ private fun SendWithAssistantFan(
         label = "send_hold_scale",
     )
 
-    val hitRadiusPx = remember(density) { with(density) { 46.dp.toPx() } }
     val touchSlopPx = remember(density) { with(density) { 10.dp.toPx() } }
+    val minActiveDistPx = remember(density) { with(density) { 32.dp.toPx() } }
+    val maxActiveDistPx = remember(density) { with(density) { 210.dp.toPx() } }
+    val directHitRadiusPx = remember(density) { with(density) { 64.dp.toPx() } }
+    val radiusPx = remember(density) { with(density) { ASSISTANT_FAN_RADIUS_DP.dp.toPx() } }
+
+    fun findTargetAssistantIndex(
+        relX: Float,
+        relY: Float,
+        listSize: Int,
+    ): Int {
+        if (listSize <= 0) return -1
+        val dist = hypot(relX.toDouble(), relY.toDouble()).toFloat()
+        if (dist < minActiveDistPx || dist > maxActiveDistPx) return -1
+
+        var bestIdx = -1
+        var bestDist = Float.MAX_VALUE
+        for (idx in 0 until listSize) {
+            val (dxDp, dyDp) = assistantFanOffsetDp(idx, listSize, isRtl)
+            val cx = with(density) { dxDp.dp.toPx() }
+            val cy = with(density) { dyDp.dp.toPx() }
+            val d = hypot((relX - cx).toDouble(), (relY - cy).toDouble()).toFloat()
+            if (d <= directHitRadiusPx && d < bestDist) {
+                bestDist = d
+                bestIdx = idx
+            }
+        }
+        if (bestIdx >= 0) return bestIdx
+
+        // Corridor angular match so dragging toward an assistant feels effortless
+        val fingerAngleDeg = (atan2(relY.toDouble(), relX.toDouble()) * (180.0 / PI)).toFloat()
+        var bestAngleDiff = 28f
+        for (idx in 0 until listSize) {
+            val targetAngle = assistantFanAngleDeg(idx, listSize, isRtl)
+            val diff = angleDiffDeg(fingerAngleDeg, targetAngle)
+            if (diff < bestAngleDiff) {
+                bestAngleDiff = diff
+                bestIdx = idx
+            }
+        }
+        return bestIdx
+    }
 
     Box(
         contentAlignment = Alignment.Center,
@@ -1001,8 +1261,9 @@ private fun SendWithAssistantFan(
                     val startY = down.position.y
                     var releasedEarly = false
                     var lastHovered = -1
+                    val holdTimeout = minOf(viewConfiguration.longPressTimeoutMillis, 340L)
 
-                    withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                    withTimeoutOrNull(holdTimeout) {
                         while (true) {
                             val event = awaitPointerEvent()
                             val change = event.changes.firstOrNull { it.id == down.id } ?: event.changes.firstOrNull()
@@ -1010,12 +1271,11 @@ private fun SendWithAssistantFan(
                                 releasedEarly = true
                                 return@withTimeoutOrNull true
                             }
-                            if (kotlin.math.hypot(
+                            if (hypot(
                                     (change.position.x - startX).toDouble(),
                                     (change.position.y - startY).toDouble(),
                                 ) > touchSlopPx
                             ) {
-                                // Only trigger early fan slide when assistants exist
                                 if (currentAssistants.isNotEmpty()) {
                                     return@withTimeoutOrNull false
                                 }
@@ -1031,7 +1291,6 @@ private fun SendWithAssistantFan(
 
                     val list = currentAssistants
                     if (list.isEmpty()) {
-                        // No custom assistants yet — wait for release and send normally
                         while (true) {
                             val event = awaitPointerEvent()
                             val change = event.changes.firstOrNull { it.id == down.id } ?: event.changes.firstOrNull()
@@ -1042,56 +1301,41 @@ private fun SendWithAssistantFan(
                         return@awaitEachGesture
                     }
 
-                    // Launch floating assistant fan!
+                    // Launch circular radial assistant menu while finger stays down!
                     fanOpen = true
-                    hoveredIdx = -1
-                    feedback.perform(GobleFeedbackEvent.TAP)
-
                     val centerX = sendWidthPx / 2f
                     val centerY = sendHeightPx / 2f
+                    hoveredIdx = -1
+                    feedback.perform(GobleFeedbackEvent.TAP)
 
                     while (true) {
                         val event = awaitPointerEvent()
                         val change = event.changes.firstOrNull { it.id == down.id } ?: event.changes.firstOrNull()
                         if (change == null || !change.pressed) {
-                    val chosenIdx = if (fanOpen) {
-                        var best = hoveredIdx
-                        var bestDist = Float.MAX_VALUE
-                        val releasePos = change?.position
-                        if (releasePos != null) {
-                            list.forEachIndexed { idx, _ ->
-                                val (dxDp, dyDp) = assistantFanOffsetDp(idx, list.size, isRtl)
-                                val cx = centerX + with(density) { dxDp.dp.toPx() }
-                                val cy = centerY + with(density) { dyDp.dp.toPx() }
-                                val dist = kotlin.math.hypot(releasePos.x - cx, releasePos.y - cy)
-                                if (dist < hitRadiusPx && dist < bestDist) { bestDist = dist; best = idx }
+                            val finalIdx = if (change != null) {
+                                val fromRelease = findTargetAssistantIndex(
+                                    relX = change.position.x - centerX,
+                                    relY = change.position.y - centerY,
+                                    listSize = list.size,
+                                )
+                                if (fromRelease >= 0) fromRelease else hoveredIdx
+                            } else {
+                                hoveredIdx
                             }
-                        }
-                        best
-                    } else -1
                             fanOpen = false
                             isPressed = false
                             hoveredIdx = -1
-                            if (chosenIdx in list.indices) {
-                                currentOnSendToAssistant(list[chosenIdx].id)
+                            if (finalIdx in list.indices) {
+                                currentOnSendToAssistant(list[finalIdx].id)
                             }
                             break
                         }
                         change.consume()
-                        val px = change.position.x
-                        val py = change.position.y
-                        var bestIdx = -1
-                        var bestDist = Float.MAX_VALUE
-                        list.forEachIndexed { idx, _ ->
-                            val (dxDp, dyDp) = assistantFanOffsetDp(idx, list.size, isRtl)
-                            val cx = centerX + dxDp.dp.toPx()
-                            val cy = centerY + dyDp.dp.toPx()
-                            val dist = kotlin.math.hypot((px - cx).toDouble(), (py - cy).toDouble()).toFloat()
-                            if (dist <= hitRadiusPx && dist < bestDist) {
-                                bestDist = dist
-                                bestIdx = idx
-                            }
-                        }
+                        val bestIdx = findTargetAssistantIndex(
+                            relX = change.position.x - centerX,
+                            relY = change.position.y - centerY,
+                            listSize = list.size,
+                        )
                         if (bestIdx != lastHovered) {
                             lastHovered = bestIdx
                             hoveredIdx = bestIdx
@@ -1115,8 +1359,13 @@ private fun SendWithAssistantFan(
                     scaleX = sendScale
                     scaleY = sendScale
                 }
-                .clip(RoundedCornerShape(24.dp))
-                .background(if (fanOpen) tokens.textPrimary else tokens.accent),
+                .clip(CircleShape)
+                .background(if (fanOpen) tokens.textPrimary else tokens.accent)
+                .border(
+                    width = if (fanOpen) 2.dp else 0.dp,
+                    color = if (fanOpen) tokens.accent.copy(alpha = 0.8f) else Color.Transparent,
+                    shape = CircleShape,
+                ),
         ) {
             Icon(
                 imageVector = Icons.AutoMirrored.Rounded.Send,
@@ -1133,18 +1382,18 @@ private fun SendWithAssistantFan(
                         .align(Alignment.TopEnd)
                         .padding(7.dp)
                         .size(7.dp)
-                        .clip(RoundedCornerShape(999.dp))
+                        .clip(CircleShape)
                         .background(if (activeAssistant != null) tokens.success else tokens.onAccent.copy(alpha = 0.85f)),
                 )
             }
         }
 
         if (fanOpen && assistants.isNotEmpty()) {
-            val popupW = 240.dp
-            val popupH = 220.dp
-            // Origin (Send button center) inside popup coordinates
-            val originXFromLeft = if (isRtl) 48.dp else (popupW - 48.dp)
-            val originYFromTop = popupH - 28.dp
+            val popupW = 248.dp
+            val popupH = 246.dp
+            // Origin (exact Send button center) in absolute LTR popup coordinates
+            val originXFromLeft = if (isRtl) 56.dp else (popupW - 56.dp)
+            val originYFromTop = 204.dp
             val provider = remember(density, sendWidthPx, sendHeightPx, isRtl) {
                 AssistantFanPopupPositionProvider(
                     anchorWidthPx = sendWidthPx,
@@ -1158,99 +1407,223 @@ private fun SendWithAssistantFan(
                 popupPositionProvider = provider,
                 properties = PopupProperties(focusable = false, clippingEnabled = false),
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(width = popupW, height = popupH)
-                        .testTag("send_assistant_fan_popup"),
-                ) {
-                    val hoveredAssistant = assistants.getOrNull(hoveredIdx)
-                    // Floating pill hint / selected assistant name above fan
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = if (hoveredAssistant != null) tokens.accent else tokens.surface.copy(alpha = 0.94f),
-                        border = if (hoveredAssistant != null) {
-                            BorderStroke(1.dp, Color.White.copy(alpha = 0.65f))
-                        } else {
-                            BorderStroke(1.dp, tokens.glassBorderBrush())
-                        },
-                        shadowElevation = 8.dp,
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .padding(top = 6.dp),
-                    ) {
-                        Text(
-                            text = hoveredAssistant?.let { "إرسال إلى ${it.name}" } ?: "اسحب نحو المساعد ثم ارفع إصبعك",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = if (hoveredAssistant != null) tokens.onAccent else tokens.textPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                // Force LTR inside the Popup so every absolute offset matches pointerInput coordinates 1:1
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    val originXPx = remember(density, originXFromLeft) { with(density) { originXFromLeft.toPx() } }
+                    val originYPx = remember(density, originYFromTop) { with(density) { originYFromTop.toPx() } }
+                    val arcTrackColor = tokens.border.copy(alpha = 0.55f)
+                    val accentColor = tokens.accent
+
+                    val bubbleTargetOffset = if (hoveredIdx in assistants.indices) {
+                        val (dxDp, dyDp) = assistantFanOffsetDp(hoveredIdx, assistants.size, isRtl)
+                        Offset(
+                            x = originXPx + with(density) { dxDp.dp.toPx() },
+                            y = originYPx + with(density) { dyDp.dp.toPx() },
                         )
+                    } else {
+                        Offset(originXPx, originYPx)
                     }
+                    val glidingBubblePos by animateOffsetAsState(
+                        targetValue = bubbleTargetOffset,
+                        animationSpec = spring(dampingRatio = 0.66f, stiffness = Spring.StiffnessMedium),
+                        label = "radial_gliding_bubble_pos",
+                    )
+                    val glidingBubbleAlpha by animateFloatAsState(
+                        targetValue = if (hoveredIdx in assistants.indices) 1f else 0f,
+                        animationSpec = tween(durationMillis = 140),
+                        label = "radial_gliding_bubble_alpha",
+                    )
 
-                    assistants.forEachIndexed { idx, assistant ->
-                        val isHovered = idx == hoveredIdx
-                        val (dxDp, dyDp) = assistantFanOffsetDp(idx, assistants.size, isRtl)
-                        val openAnim = remember(assistant.id) { Animatable(0f) }
-                        LaunchedEffect(assistant.id) {
-                            kotlinx.coroutines.delay(idx * 42L)
-                            openAnim.animateTo(
-                                targetValue = 1f,
-                                animationSpec = spring(
-                                    dampingRatio = 0.60f,
-                                    stiffness = Spring.StiffnessMediumLow,
-                                ),
-                            )
+                    val hoveredAssistant = assistants.getOrNull(hoveredIdx)
+
+                    Box(
+                        modifier = Modifier
+                            .size(width = popupW, height = popupH)
+                            .testTag("send_assistant_fan_popup"),
+                    ) {
+                        // Circular arc guide track + active ray + gliding selection bubble
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val origin = Offset(originXPx, originYPx)
+                            if (assistants.size >= 2) {
+                                val firstDeg = assistantFanAngleDeg(0, assistants.size, isRtl)
+                                val lastDeg = assistantFanAngleDeg(assistants.lastIndex, assistants.size, isRtl)
+                                val startDeg = minOf(firstDeg, lastDeg)
+                                val sweepDeg = abs(lastDeg - firstDeg)
+                                drawArc(
+                                    color = arcTrackColor,
+                                    startAngle = startDeg,
+                                    sweepAngle = sweepDeg,
+                                    useCenter = false,
+                                    topLeft = Offset(originXPx - radiusPx, originYPx - radiusPx),
+                                    size = androidx.compose.ui.geometry.Size(radiusPx * 2f, radiusPx * 2f),
+                                    style = Stroke(
+                                        width = 2.dp.toPx(),
+                                        cap = StrokeCap.Round,
+                                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 10f), 0f),
+                                    ),
+                                )
+                            }
+                            // Active guide ray connecting Send button to hovered bubble
+                            if (glidingBubbleAlpha > 0.02f) {
+                                drawLine(
+                                    color = accentColor.copy(alpha = 0.45f * glidingBubbleAlpha),
+                                    start = origin,
+                                    end = glidingBubblePos,
+                                    strokeWidth = 2.5.dp.toPx(),
+                                    cap = StrokeCap.Round,
+                                )
+                                // Liquid glowing highlight halo gliding behind hovered assistant bubble
+                                val outerR = 38.dp.toPx()
+                                val innerR = 33.dp.toPx()
+                                drawCircle(
+                                    brush = Brush.radialGradient(
+                                        colors = listOf(
+                                            accentColor.copy(alpha = 0.34f * glidingBubbleAlpha),
+                                            accentColor.copy(alpha = 0.08f * glidingBubbleAlpha),
+                                            Color.Transparent,
+                                        ),
+                                        center = glidingBubblePos,
+                                        radius = outerR * 1.35f,
+                                    ),
+                                    radius = outerR * 1.35f,
+                                    center = glidingBubblePos,
+                                )
+                                drawCircle(
+                                    color = accentColor.copy(alpha = 0.22f * glidingBubbleAlpha),
+                                    radius = innerR,
+                                    center = glidingBubblePos,
+                                )
+                                drawCircle(
+                                    color = accentColor.copy(alpha = 0.85f * glidingBubbleAlpha),
+                                    radius = innerR,
+                                    center = glidingBubblePos,
+                                    style = Stroke(width = 2.dp.toPx()),
+                                )
+                            }
                         }
-                        val openProgress = openAnim.value
-                        val circleScale by animateFloatAsState(
-                            targetValue = if (isHovered) 1.30f else 1f,
-                            animationSpec = spring(dampingRatio = 0.58f, stiffness = Spring.StiffnessMedium),
-                            label = "fan_scale_$idx",
-                        )
-                        val circleX = originXFromLeft + (dxDp * openProgress).dp - 30.dp
-                        val circleY = originYFromTop + (dyDp * openProgress).dp - 30.dp
 
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                            modifier = Modifier
-                                .offset { IntOffset(circleX.roundToPx(), circleY.roundToPx()) }
-                                            .size(width = 60.dp, height = 84.dp)
-                                .graphicsLayer {
-                                    alpha = openProgress.coerceIn(0f, 1f)
-                                    val s = (0.35f + 0.65f * openProgress) * circleScale
-                                    scaleX = s
-                                    scaleY = s
-                                },
-                        ) {
+                        // Floating hint / active assistant pill centered cleanly above the circular arc
+                        CompositionLocalProvider(LocalLayoutDirection provides if (isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 8.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = if (hoveredAssistant != null) tokens.accent else tokens.surface.copy(alpha = 0.94f),
+                                    border = if (hoveredAssistant != null) {
+                                        BorderStroke(1.dp, Color.White.copy(alpha = 0.65f))
+                                    } else {
+                                        BorderStroke(1.dp, tokens.border.copy(alpha = 0.85f))
+                                    },
+                                    shadowElevation = 8.dp,
+                                ) {
+                                    Text(
+                                        text = hoveredAssistant?.let { "إرسال إلى ${it.name}" } ?: "اسحب نحو المساعد ثم ارفع إصبعك",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (hoveredAssistant != null) tokens.onAccent else tokens.textPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                    )
+                                }
+                            }
+                        }
+
+                        // Assistant avatar bubbles positioned precisely on the circular arc around the Send button
+                        assistants.forEachIndexed { idx, assistant ->
+                            val isHovered = idx == hoveredIdx
+                            val (dxDp, dyDp) = assistantFanOffsetDp(idx, assistants.size, isRtl)
+                            val openAnim = remember(assistant.id) { Animatable(0f) }
+                            LaunchedEffect(assistant.id) {
+                                kotlinx.coroutines.delay(idx * 36L)
+                                openAnim.animateTo(
+                                    targetValue = 1f,
+                                    animationSpec = spring(
+                                        dampingRatio = 0.62f,
+                                        stiffness = Spring.StiffnessMediumLow,
+                                    ),
+                                )
+                            }
+                            val openProgress = openAnim.value
+                            val bubbleScale by animateFloatAsState(
+                                targetValue = if (isHovered) 1.24f else 1f,
+                                animationSpec = spring(dampingRatio = 0.58f, stiffness = Spring.StiffnessMedium),
+                                label = "fan_scale_$idx",
+                            )
+                            val avatarHalf = (ASSISTANT_AVATAR_SIZE_DP / 2f).dp
+                            val centerX = originXFromLeft + (dxDp * openProgress).dp
+                            val centerY = originYFromTop + (dyDp * openProgress).dp
+
+                            // Avatar strictly centered at (centerX, centerY)
                             Surface(
-                                shape = RoundedCornerShape(999.dp),
+                                shape = CircleShape,
                                 color = Color.Transparent,
-                                shadowElevation = if (isHovered) 14.dp else 7.dp,
+                                shadowElevation = if (isHovered) 14.dp else 6.dp,
+                                modifier = Modifier
+                                    .absoluteOffset {
+                                        IntOffset(
+                                            x = (centerX - avatarHalf).roundToPx(),
+                                            y = (centerY - avatarHalf).roundToPx(),
+                                        )
+                                    }
+                                    .size(ASSISTANT_AVATAR_SIZE_DP.dp)
+                                    .graphicsLayer {
+                                        alpha = openProgress.coerceIn(0f, 1f)
+                                        val s = (0.35f + 0.65f * openProgress) * bubbleScale
+                                        scaleX = s
+                                        scaleY = s
+                                    },
                             ) {
                                 AssistantAvatar(
                                     assistant = assistant,
-                                    size = 54.dp,
+                                    size = ASSISTANT_AVATAR_SIZE_DP.dp,
                                     borderWidth = if (isHovered) 3.dp else 2.dp,
-                                    borderColor = if (isHovered) tokens.accent else Color.White.copy(alpha = 0.9f),
+                                    borderColor = if (isHovered) tokens.accent else Color.White.copy(alpha = 0.90f),
                                     isActive = isHovered,
                                 )
                             }
-                            Surface(
-                                shape = RoundedCornerShape(999.dp),
-                                color = if (isHovered) tokens.accent else tokens.surface.copy(alpha = 0.90f),
-                            ) {
-                                Text(
-                                    text = assistant.name.take(10),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (isHovered) tokens.onAccent else tokens.textPrimary,
-                                    maxLines = 1,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
-                                )
+
+                            // Compact name pill anchored just below the avatar without shifting avatar center
+                            val labelW = 76.dp
+                            CompositionLocalProvider(LocalLayoutDirection provides if (isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .absoluteOffset {
+                                            IntOffset(
+                                                x = (centerX - labelW / 2f).roundToPx(),
+                                                y = (centerY + avatarHalf + 5.dp).roundToPx(),
+                                            )
+                                        }
+                                        .size(width = labelW, height = 22.dp)
+                                        .graphicsLayer {
+                                            alpha = openProgress.coerceIn(0f, 1f)
+                                        },
+                                ) {
+                                    Surface(
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = if (isHovered) tokens.accent else tokens.surface.copy(alpha = 0.92f),
+                                        border = BorderStroke(
+                                            width = 0.75.dp,
+                                            color = if (isHovered) Color.White.copy(alpha = 0.6f) else tokens.border.copy(alpha = 0.6f),
+                                        ),
+                                    ) {
+                                        Text(
+                                            text = assistant.name.take(10),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (isHovered) tokens.onAccent else tokens.textPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                        )
+                                    }
+                                }
                             }
                         }
                     }

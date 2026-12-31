@@ -18,6 +18,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -97,6 +98,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -117,7 +119,7 @@ import com.example.domain.model.UpdateCheckState
 import com.example.ui.components.GobleModalDrawer
 import com.example.ui.components.GoblePermanentDrawer
 import com.example.ui.components.MessageOptionsBottomSheet
-import com.example.ui.components.ModelSelectorBottomSheet
+import com.example.ui.components.ModelSelectorDropdown
 import com.example.ui.components.ThemeRevealOverlay
 import com.example.ui.components.UpdateAvailableBottomSheet
 import com.example.ui.screens.FullScreenLiveVoiceOverlay
@@ -125,6 +127,7 @@ import com.example.ui.screens.GobleArtifactsScreen
 import com.example.ui.screens.GobleAssistantsScreen
 import com.example.ui.screens.GobleChatScreen
 import com.example.ui.screens.GobleHomeScreen
+import com.example.ui.screens.GobleMediaBackground
 import com.example.ui.screens.GobleMemoryScreen
 import com.example.ui.screens.GobleProjectsScreen
 import com.example.ui.screens.GobleSavedMessagesScreen
@@ -600,15 +603,34 @@ fun GobleApp(
                         }
                     },
             ) {
+                val activeBgUri = when (currentRoute) {
+                    "home" -> preferences.homeBackgroundUri
+                    "chat" -> preferences.chatBackgroundUri
+                    else -> ""
+                }
+                val activeBgIsVideo = when (currentRoute) {
+                    "home" -> true
+                    "chat" -> preferences.chatBackgroundIsVideo
+                    else -> false
+                }
+                if (activeBgUri.isNotBlank()) {
+                    GobleMediaBackground(
+                        uriString = activeBgUri,
+                        isVideo = activeBgIsVideo,
+                        modifier = Modifier.matchParentSize().zIndex(0f),
+                    )
+                }
                 Scaffold(
                     containerColor = Color.Transparent,
                     snackbarHost = { SnackbarHost(snackbarHostState) },
                     contentWindowInsets = WindowInsets(0, 0, 0, 0),
-                    modifier = Modifier.gobleAmbientBackground(
-                        accentColor = tokens.accent,
-                        isDark = tokens.isDark,
-                        enabled = motion.allowAmbient,
-                    ),
+                    modifier = Modifier
+                        .zIndex(1f)
+                        .gobleAmbientBackground(
+                            accentColor = tokens.accent,
+                            isDark = tokens.isDark,
+                            enabled = motion.allowAmbient && activeBgUri.isBlank(),
+                        ),
                 ) { innerPadding ->
                     Column(
                         modifier = Modifier
@@ -706,32 +728,59 @@ fun GobleApp(
                                     Box(modifier = Modifier.size(12.dp))
                                 }
 
-                                // Model name dropdown pill
-                                Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = Color.Transparent,
-                                    modifier = Modifier
-                                        .goblePressScale()
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .clickable {
-                                            feedback.perform(GobleFeedbackEvent.TAP)
-                                            showModelSheet = true
-                                        }
-                                        .testTag("top_model_selector"),
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                // Model name dropdown pill + anchored floating dropdown menu
+                                val chevronRotation by animateFloatAsState(
+                                    targetValue = if (showModelSheet) 180f else 0f,
+                                    animationSpec = tween(durationMillis = motion.scaleDuration(220), easing = FastOutSlowInEasing),
+                                    label = "model_pill_chevron_rot",
+                                )
+                                Box(contentAlignment = Alignment.Center) {
+                                    Surface(
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = tokens.surface.copy(alpha = if (activeBgUri.isNotBlank()) 0.78f else 0.90f),
+                                        border = BorderStroke(1.dp, tokens.border.copy(alpha = 0.65f)),
+                                        shadowElevation = if (activeBgUri.isNotBlank()) 4.dp else 0.dp,
+                                        modifier = Modifier
+                                            .goblePressScale()
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .clickable {
+                                                feedback.perform(GobleFeedbackEvent.TAP)
+                                                showModelSheet = !showModelSheet
+                                            }
+                                            .testTag("top_model_selector"),
                                     ) {
-                                        Text(
-                                            text = currentModelLabel,
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = tokens.textPrimary,
-                                        )
-                                        Icon(Icons.Rounded.KeyboardArrowDown, null, tint = tokens.textSecondary, modifier = Modifier.size(20.dp))
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            Text(
+                                                text = currentModelLabel,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = tokens.textPrimary,
+                                            )
+                                            Icon(
+                                                imageVector = Icons.Rounded.KeyboardArrowDown,
+                                                contentDescription = null,
+                                                tint = tokens.textSecondary,
+                                                modifier = Modifier
+                                                    .size(18.dp)
+                                                    .graphicsLayer { rotationZ = chevronRotation },
+                                            )
+                                        }
                                     }
+
+                                    ModelSelectorDropdown(
+                                        expanded = showModelSheet,
+                                        selectedModelId = preferences.modelName,
+                                        activeAssistantName = activeAssistantForLabel?.name,
+                                        onSelectModel = {
+                                            viewModel.selectAssistantContext(null)
+                                            viewModel.setModelName(it)
+                                        },
+                                        onDismiss = { showModelSheet = false },
+                                    )
                                 }
 
                                 // Theme toggle (circular reveal origin) + New chat
@@ -743,7 +792,7 @@ fun GobleApp(
                                                 themeRevealColor = tokens.background
                                                 scope.launch {
                                                     themeRevealProgress.snapTo(0.01f)
-                                                    viewModel.cycleQuickTheme()
+                                                    viewModel.cycleQuickTheme(tokens.isDark)
                                                     themeRevealProgress.animateTo(
                                                         targetValue = 1f,
                                                         animationSpec = tween(
@@ -754,7 +803,7 @@ fun GobleApp(
                                                     themeRevealProgress.snapTo(0f)
                                                 }
                                             } else {
-                                                viewModel.cycleQuickTheme()
+                                                viewModel.cycleQuickTheme(tokens.isDark)
                                             }
                                         },
                                         modifier = Modifier
@@ -1132,15 +1181,7 @@ fun GobleApp(
     }
 
     // Bottom Sheets (28dp top corners + drag handle)
-    if (showModelSheet) {
-        ModelSelectorBottomSheet(
-            selectedModelId = preferences.modelName,
-            activeAssistantName = activeAssistantForLabel?.name,
-            activeAssistantEmoji = null,
-            onSelectModel = { viewModel.selectAssistantContext(null); viewModel.setModelName(it) },
-            onDismiss = { showModelSheet = false },
-        )
-    }
+    // Note: Model selector is rendered as an anchored dropdown under the top pill.
 
     if (optionsMessage != null) {
         val msg = optionsMessage!!

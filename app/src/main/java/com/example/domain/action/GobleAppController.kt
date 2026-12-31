@@ -59,11 +59,17 @@ object GobleAppController {
 
     private val MODEL_ALIAS_MAP = mapOf(
         "fast" to "gemini-3.5-flash-lite",
+        "lit" to "gemini-3.5-flash-lite",
+        "goble lit" to "gemini-3.5-flash-lite",
         "سريع" to "gemini-3.5-flash-lite",
         "deep" to "gemini-2.5-pro",
+        "x" to "gemini-2.5-pro",
+        "goble x" to "gemini-2.5-pro",
         "متعمق" to "gemini-2.5-pro",
         "pro" to "gemini-2.5-pro",
         "light" to "gemini-3.5-flash-lite-lite",
+        "y" to "gemini-3.5-flash-lite-lite",
+        "goble y" to "gemini-3.5-flash-lite-lite",
         "خفيف" to "gemini-3.5-flash-lite-lite",
     )
 
@@ -324,9 +330,9 @@ object GobleAppController {
         // Model selection
         if (hasActionVerb && containsAny(norm, "نموذج", "موديل", "الذكاء", "وضع", "model")) {
             when {
-                containsAny(norm, "متعمق", "عميق", "برو", "pro", "deep") -> actions.add(GobleAppAction.SetModel("gemini-2.5-pro"))
-                containsAny(norm, "خفيف", "light") -> actions.add(GobleAppAction.SetModel("gemini-3.5-flash-lite-lite"))
-                containsAny(norm, "سريع", "fast") -> actions.add(GobleAppAction.SetModel("gemini-3.5-flash-lite"))
+                containsAny(norm, "متعمق", "عميق", "برو", "pro", "deep", "goble x") -> actions.add(GobleAppAction.SetModel("gemini-2.5-pro"))
+                containsAny(norm, "خفيف", "light", "goble y") -> actions.add(GobleAppAction.SetModel("gemini-3.5-flash-lite-lite"))
+                containsAny(norm, "سريع", "fast", "lit", "goble lit") -> actions.add(GobleAppAction.SetModel("gemini-3.5-flash-lite"))
             }
         }
 

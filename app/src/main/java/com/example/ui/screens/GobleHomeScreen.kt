@@ -1,6 +1,8 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +27,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -91,13 +95,6 @@ fun GobleHomeScreen(
 
     val hasCustomBg = preferences.homeBackgroundUri.isNotBlank()
     Box(modifier = modifier.fillMaxSize()) {
-        if (hasCustomBg) {
-            GobleMediaBackground(
-                uriString = preferences.homeBackgroundUri,
-                isVideo = true,
-                modifier = Modifier.matchParentSize().zIndex(-1f),
-            )
-        }
         Column(modifier = Modifier.fillMaxSize().zIndex(1f)) {
             LazyColumn(
                 state = listState,
@@ -106,48 +103,50 @@ fun GobleHomeScreen(
                     .fillMaxWidth(),
                 contentPadding = PaddingValues(horizontal = 20.dp, vertical = 20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterVertically),
+                verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically),
             ) {
                 item {
-                    val greetingContent: @Composable () -> Unit = {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                            modifier = Modifier
-                                .then(if (hasCustomBg) Modifier.padding(horizontal = 20.dp, vertical = 18.dp) else Modifier),
-                        ) {
-                            GobleLogoMark(size = 44.dp)
-                            Text(
-                                text = greetingText,
-                                style = MaterialTheme.typography.displaySmall,
-                                color = tokens.textPrimary,
-                                textAlign = TextAlign.Center,
-                            )
-                            Text(
-                                text = stringResource(R.string.home_subtitle),
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = tokens.textSecondary,
-                                textAlign = TextAlign.Center,
-                            )
-                        }
-                    }
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                         modifier = Modifier
-                            .widthIn(max = 720.dp)
+                            .fillMaxWidth()
+                            .widthIn(max = 460.dp)
                             .gobleEnter(key = "home_greeting"),
                     ) {
-                        if (hasCustomBg) {
-                            Surface(
-                                shape = RoundedCornerShape(24.dp),
-                                color = tokens.surface.copy(alpha = if (tokens.isDark) 0.62f else 0.78f),
-                                border = BorderStroke(1.dp, tokens.border.copy(alpha = 0.45f)),
+                        val cardShape = RoundedCornerShape(30.dp)
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(cardShape)
+                                .background(Color.Black.copy(alpha = 0.58f))
+                                .border(
+                                    width = 1.dp,
+                                    color = Color.White.copy(alpha = 0.14f),
+                                    shape = cardShape,
+                                ),
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(14.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 24.dp, vertical = 30.dp),
                             ) {
-                                greetingContent()
+                                GobleLogoMark(size = 48.dp, bodyColor = Color.White)
+                                Text(
+                                    text = greetingText,
+                                    style = MaterialTheme.typography.headlineLarge,
+                                    color = Color.White,
+                                    textAlign = TextAlign.Center,
+                                )
+                                Text(
+                                    text = stringResource(R.string.home_subtitle),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = Color.White.copy(alpha = 0.78f),
+                                    textAlign = TextAlign.Center,
+                                )
                             }
-                        } else {
-                            greetingContent()
                         }
 
                         Row(

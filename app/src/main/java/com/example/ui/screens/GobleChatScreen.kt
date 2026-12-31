@@ -196,13 +196,6 @@ fun GobleChatScreen(
 
     val hasCustomBg = preferences.chatBackgroundUri.isNotBlank()
     Box(modifier = modifier.fillMaxSize()) {
-        if (hasCustomBg) {
-            GobleMediaBackground(
-                uriString = preferences.chatBackgroundUri,
-                isVideo = preferences.chatBackgroundIsVideo,
-                modifier = Modifier.matchParentSize().zIndex(-1f),
-            )
-        }
         Column(modifier = Modifier.fillMaxSize().zIndex(1f)) {
         // Temporary chat pill
         AnimatedVisibility(visible = isTemporary) {

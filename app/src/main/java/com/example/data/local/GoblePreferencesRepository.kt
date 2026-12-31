@@ -12,6 +12,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.example.data.security.TokenCipher
 import com.example.domain.model.AVAILABLE_MODEL_OPTIONS
 import com.example.domain.model.AccentPreset
+import com.example.domain.model.DEFAULT_MODEL_ID
 import com.example.domain.model.GoblePreferences
 import com.example.domain.model.MotionMode
 import com.example.domain.model.ResponseStyle
@@ -59,7 +60,7 @@ class GoblePreferencesRepository(private val context: Context) {
         GoblePreferences(
             userName = prefs[Keys.USER_NAME].orEmpty(),
             serverUrl = "https://goble.mido11mb.workers.dev",
-            modelName = prefs[Keys.MODEL_NAME]?.takeIf { id -> AVAILABLE_MODEL_OPTIONS.any { it.id == id } } ?: "gemini-2.5-flash",
+            modelName = prefs[Keys.MODEL_NAME]?.takeIf { id -> AVAILABLE_MODEL_OPTIONS.any { it.id == id } } ?: DEFAULT_MODEL_ID,
             hasActivationToken = true,
             themeMode = resolvedTheme,
             accentPreset = resolvedAccent,
@@ -89,7 +90,7 @@ class GoblePreferencesRepository(private val context: Context) {
 
     suspend fun saveServerConfig(url: String, token: String?, modelName: String) {
         val cleanUrl = url.trim().trimEnd('/')
-        val cleanModel = modelName.trim().ifBlank { "gemini-2.5-flash" }
+        val cleanModel = modelName.trim().ifBlank { DEFAULT_MODEL_ID }
         context.gobleDataStore.edit { prefs ->
             prefs[Keys.SERVER_URL] = cleanUrl
             prefs[Keys.MODEL_NAME] = cleanModel
@@ -105,7 +106,7 @@ class GoblePreferencesRepository(private val context: Context) {
     }
 
     suspend fun setModelName(modelId: String) {
-        context.gobleDataStore.edit { it[Keys.MODEL_NAME] = modelId.trim().ifBlank { "gemini-2.5-flash" } }
+        context.gobleDataStore.edit { it[Keys.MODEL_NAME] = modelId.trim().ifBlank { DEFAULT_MODEL_ID } }
     }
 
     suspend fun setAccentPreset(preset: AccentPreset) {

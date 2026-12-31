@@ -2,11 +2,16 @@ package com.example.ui.components
 
 import androidx.compose.ui.draw.alpha
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseInOutSine
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -21,10 +26,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.CloudOff
@@ -47,17 +54,32 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
 import com.example.domain.model.AVAILABLE_MODEL_OPTIONS
 import com.example.ui.theme.GobleMotion
 import com.example.ui.theme.LocalGobleColors
@@ -246,6 +268,222 @@ fun ModelSelectorBottomSheet(
                                 tint = tokens.accent,
                                 modifier = Modifier.size(22.dp),
                             )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private class CenteredBelowAnchorPositionProvider(
+    private val gapPx: Int,
+    private val marginPx: Int,
+) : PopupPositionProvider {
+    override fun calculatePosition(
+        anchorBounds: IntRect,
+        windowSize: IntSize,
+        layoutDirection: LayoutDirection,
+        popupContentSize: IntSize,
+    ): IntOffset {
+        val maxX = (windowSize.width - popupContentSize.width - marginPx).coerceAtLeast(marginPx)
+        val centeredX = anchorBounds.left + (anchorBounds.width - popupContentSize.width) / 2
+        val x = centeredX.coerceIn(marginPx, maxX)
+        val y = (anchorBounds.bottom + gapPx).coerceAtMost(
+            (windowSize.height - popupContentSize.height - marginPx).coerceAtLeast(marginPx),
+        )
+        return IntOffset(x, y)
+    }
+}
+
+/**
+ * Floating dropdown menu anchored directly underneath the top bar model pill,
+ * styled to match the rounded translucent dark card design with filled check circle,
+ * featuring smooth spring entrance, staggered row reveal, and smooth exit animation.
+ */
+@Composable
+fun ModelSelectorDropdown(
+    expanded: Boolean,
+    selectedModelId: String,
+    onSelectModel: (String) -> Unit,
+    onDismiss: () -> Unit,
+    activeAssistantName: String? = null,
+) {
+    val tokens = LocalGobleColors.current
+    val density = LocalDensity.current
+    var showPopup by remember { mutableStateOf(expanded) }
+    val anim = remember { Animatable(0f) }
+
+    LaunchedEffect(expanded) {
+        if (expanded) {
+            showPopup = true
+            anim.animateTo(
+                targetValue = 1f,
+                animationSpec = spring(
+                    dampingRatio = 0.76f,
+                    stiffness = Spring.StiffnessMediumLow,
+                ),
+            )
+        } else if (showPopup) {
+            anim.animateTo(
+                targetValue = 0f,
+                animationSpec = tween(
+                    durationMillis = 175,
+                    easing = FastOutLinearInEasing,
+                ),
+            )
+            showPopup = false
+        }
+    }
+
+    if (!showPopup) return
+
+    val positionProvider = remember(density) {
+        CenteredBelowAnchorPositionProvider(
+            gapPx = with(density) { 10.dp.roundToPx() },
+            marginPx = with(density) { 14.dp.roundToPx() },
+        )
+    }
+
+    Popup(
+        popupPositionProvider = positionProvider,
+        onDismissRequest = onDismiss,
+        properties = PopupProperties(focusable = true),
+    ) {
+        val p = anim.value
+        val dropPx = with(density) { 12.dp.toPx() }
+        val rowSlidePx = with(density) { 8.dp.toPx() }
+        Surface(
+            shape = RoundedCornerShape(22.dp),
+            color = tokens.surface.copy(alpha = (if (tokens.isDark) 0.94f else 0.97f) * p.coerceIn(0f, 1f)),
+            border = BorderStroke(1.dp, tokens.border.copy(alpha = 0.85f * p.coerceIn(0f, 1f))),
+            shadowElevation = (18f * p.coerceIn(0f, 1f)).dp,
+            modifier = Modifier
+                .widthIn(min = 276.dp, max = 336.dp)
+                .fillMaxWidth(0.88f)
+                .graphicsLayer {
+                    val clamped = p.coerceIn(0f, 1.06f)
+                    alpha = p.coerceIn(0f, 1f)
+                    val s = 0.88f + 0.12f * clamped
+                    scaleX = s
+                    scaleY = s
+                    translationY = (1f - clamped) * -dropPx
+                    transformOrigin = TransformOrigin(0.5f, 0f)
+                }
+                .testTag("model_selector_dropdown"),
+        ) {
+            Column(
+                modifier = Modifier.padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = "اختر النموذج",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = tokens.accent,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .graphicsLayer { alpha = p.coerceIn(0f, 1f) }
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                )
+
+                if (activeAssistantName != null) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = tokens.accentSoft,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable(onClick = onDismiss),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    text = activeAssistantName,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = tokens.accent,
+                                )
+                                Text(
+                                    text = "مساعد نشط — اختر نموذجاً للرجوع",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = tokens.textSecondary,
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.Rounded.CheckCircle,
+                                contentDescription = null,
+                                tint = tokens.accent,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                }
+
+                AVAILABLE_MODEL_OPTIONS.forEachIndexed { idx, option ->
+                    val selected = activeAssistantName == null && option.id == selectedModelId
+                    val delayStart = idx * 0.10f
+                    val itemP = ((p - delayStart) / (1f - delayStart).coerceAtLeast(0.01f)).coerceIn(0f, 1f)
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (selected) tokens.surfaceAlt else androidx.compose.ui.graphics.Color.Transparent,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .graphicsLayer {
+                                alpha = itemP
+                                translationY = (1f - itemP) * -rowSlidePx
+                            }
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable {
+                                onSelectModel(option.id)
+                                onDismiss()
+                            }
+                            .testTag("model_option_${option.id}"),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 56.dp)
+                                .padding(horizontal = 14.dp, vertical = 11.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = if (selected) 10.dp else 0.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    text = option.labelAr,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = tokens.textPrimary,
+                                )
+                                Text(
+                                    text = option.descAr,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = tokens.textSecondary,
+                                )
+                            }
+                            if (selected) {
+                                Icon(
+                                    imageVector = Icons.Rounded.CheckCircle,
+                                    contentDescription = null,
+                                    tint = tokens.accent,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
                         }
                     }
                 }
