@@ -43,7 +43,6 @@ jobs:
           s = s.replace('/goble|mido|تطبيق|جوبل/i', '/goble|mido|تطبيق|جوبل|who (made|created|developed|built) (you|goble)|من (صنعك|طورك|أنشأك|صممك|صنع جوبل|طور جوبل)/i')
           if 'mention Mido as maker, and' in s:
               fail('worker still instructs mentioning maker')
-          # KV fix 1: rate limit was a KV get+put on every chat request. Memory counters only.
           if "'rl:'" in s:
               idx = s.find("'rl:'")
               start = s.rfind('if(ctx&&env.GOBLE_TASKS)', 0, idx)
@@ -62,9 +61,7 @@ jobs:
               s = s[:start].rstrip() + ' ' + s[end+1:].lstrip()
           if "'rl:'" in s:
               fail('rate KV still present')
-          # KV fix 2: streamed chat saved the task twice (start+end). Keep only the final save.
           s = re.sub(r'(collectStream\([^)]*\)\{ try\{) await saveTask\(env,t\);', r'\1', s)
-          # KV fix 3: convert pending polling did a KV list+gets every 5 min. Use a small index key.
           if 'convert:index' not in s:
               s2, n = re.subn(r"(await kv\.put\('convert:' \+ id, JSON\.stringify\(job\)[^;]*;)", r"\1 try{ const idx=JSON.parse(await kv.get('convert:index')||'[]'); if(!idx.includes(id))idx.push(id); await kv.put('convert:index',JSON.stringify(idx.slice(-50))); }catch(e){}", s, count=1)
               if n == 0:
@@ -86,7 +83,6 @@ jobs:
               s = s[:start] + pending_new + s[end+len(end_marker):]
           w.write_text(s)
           print('worker patched; kv.list occurrences:', s.count('.list('))
-          # KV fix 4: scheduled resume ran every minute (1440 KV lists/day). Every 5 minutes instead.
           for p in sorted(pathlib.Path('worker').glob('wrangler.*')):
               t = p.read_text()
               if '*/1 * * * *' in t:
@@ -126,17 +122,22 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add app/src app/build.gradle.kts worker/src worker/wrangler.toml web public || true
           if git diff --cached --quiet; then echo "no source changes"; else git commit -m "GOBLE 1.4.10: model branding, maker prompt rule, KV fix"; git push || true; fi
-      - name: Build signed APK
-        env:
-          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+      - name: Setup Android SDK
+        run: echo "using preinstalled Android SDK $ANDROID_HOME"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
+      - name: Build debug APK
         run: |
-          if [ -n "$KEYSTORE_B64" ]; then echo "$KEYSTORE_B64" | base64 -d > release.keystore; export KEYSTORE_PATH=$PWD/release.keystore; fi
-          chmod +x gradlew
-          ./gradlew :app:assembleRelease --stacktrace
-          APK=$(find app/build/outputs/apk/release -name '*.apk' | head -1); echo "APK=$APK"; cp "$APK" GOBLE.apk; ls -lh GOBLE.apk
+          keytool -list -keystore debug.keystore -storepass android -alias androiddebugkey >/dev/null && echo KEYSTORE_OK
+          gradle :app:assembleDebug --stacktrace
+          cp app/build/outputs/apk/debug/app-debug.apk GOBLE.apk
+      - name: Verify APK
+        run: |
+          ls -lh GOBLE.apk
+          unzip -l GOBLE.apk | grep -E 'classes.*\.dex'
+          ! unzip -l GOBLE.apk | grep -q 'libgoble_llama'
+          echo APK_OK
       - name: Publish release v1.4.10
         env:
           GH_TOKEN: ${{ github.token }}
