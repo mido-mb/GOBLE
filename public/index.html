@@ -1689,7 +1689,7 @@ async function loadBgs(){
   if(!layer||!media)return;
   if(curView!=='home'&&curView!=='chat'){layer.classList.remove('has');document.body.classList.remove('hasBg');media.innerHTML='';return}
   const rec=await bgGet(curView).catch(()=>null);
-  if(!rec){if(!bgCleared(curView)){media.innerHTML=`<video src="${DEFAULT_BG}" autoplay muted loop playsinline></video>`;updateBgScrim();layer.classList.add('has');document.body.classList.add('hasBg');}else{layer.classList.remove('has');}continue;}
+  if(!rec){if(!bgCleared(curView)){media.innerHTML=`<video src="${DEFAULT_BG}" autoplay muted loop playsinline></video>`;updateBgScrim();layer.classList.add('has');document.body.classList.add('hasBg');}else{layer.classList.remove('has');}return;}
   const url=URL.createObjectURL(rec.blob);
   media.innerHTML=rec.type==='video'?`<video src="${url}" autoplay muted loop playsinline></video>`:`<img src="${url}" alt="">`;
   updateBgScrim();layer.classList.add('has');document.body.classList.add('hasBg');
