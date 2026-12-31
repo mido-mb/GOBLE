@@ -20,24 +20,24 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - name: Apply GOBLE 1.4.10 update (model branding, maker prompt rule, KV fix)
+      - name: Apply GOBLE 1.4.11 update (response styles ULTRA and EXTRA, style bar preference)
         run: |
           python3 - <<'PY'
           import pathlib, re, sys
           def fail(m):
               print('PATCH_FAIL', m); sys.exit(1)
           w = pathlib.Path('worker/src/index.ts'); s = w.read_text()
-          s = re.sub(r"version:\s*'[^']*'", "version:'1.4.10'", s)
-          s = re.sub(r'latestVersionCode:\s*\d+', 'latestVersionCode:15', s)
-          s = re.sub(r"latestVersionName:\s*'[^']*'", "latestVersionName:'1.4.10'", s)
-          s = re.sub(r'releases/download/v[0-9.]+/GOBLE\.apk', 'releases/download/v1.4.10/GOBLE.apk', s)
+          s = re.sub(r"version:\s*'[^']*'", "version:'1.4.11'", s)
+          s = re.sub(r'latestVersionCode:\s*\d+', 'latestVersionCode:16', s)
+          s = re.sub(r"latestVersionName:\s*'[^']*'", "latestVersionName:'1.4.11'", s)
+          s = re.sub(r'releases/download/v[0-9.]+/GOBLE\.apk', 'releases/download/v1.4.11/GOBLE.apk', s)
           s = s.replace('authoritative, maker Mido', 'authoritative')
-          s2 = re.sub(r'made by Mido \(صانعه Mido\)\. Current app version [0-9.]+ \(Android versionCode [0-9]+, iPhone build [0-9]+\)\.', '. Current app version 1.4.10 (Android versionCode 15, iPhone build 3). Maker rule: do not say or imply GOBLE was made by Mido, and do not mention Mido as its maker, creator or developer unless the user explicitly asks who made, created or developed you or GOBLE; only then answer that Mido made GOBLE.', s)
+          s2 = re.sub(r'made by Mido \(صانعه Mido\)\. Current app version [0-9.]+ \(Android versionCode [0-9]+, iPhone build [0-9]+\)\.', '. Current app version 1.4.11 (Android versionCode 16, iPhone build 3). Maker rule: do not say or imply GOBLE was made by Mido, and do not mention Mido as its maker, creator or developer unless the user explicitly asks who made, created or developed you or GOBLE; only then answer that Mido made GOBLE.', s)
           if s2 != s:
               s = s2
           elif 'Maker rule:' not in s:
               fail('worker knowledge maker sentence not found')
-          s = re.sub(r'latest v[0-9.]+: GOBLE\.apk and GOBLE\.ipa', 'latest Android v1.4.10 GOBLE.apk in mido-mb/GOBLE releases, iPhone GOBLE.ipa in mido-mb/goble-downloads releases', s)
+          s = re.sub(r'latest v[0-9.]+: GOBLE\.apk and GOBLE\.ipa', 'latest Android v1.4.11 GOBLE.apk in mido-mb/GOBLE releases, iPhone GOBLE.ipa in mido-mb/goble-downloads releases', s)
           s = s.replace('about (maker Mido, version)', 'about (version)')
           s = s.replace('mention Mido as maker, and give', 'do not mention Mido as maker unless explicitly asked who made you or GOBLE, and give')
           s = s.replace('/goble|mido|تطبيق|جوبل/i', '/goble|mido|تطبيق|جوبل|who (made|created|developed|built) (you|goble)|من (صنعك|طورك|أنشأك|صممك|صنع جوبل|طور جوبل)/i')
@@ -89,8 +89,8 @@ jobs:
                   p.write_text(t.replace('*/1 * * * *', '*/5 * * * *'))
                   print('cron slowed in', p)
           g = pathlib.Path('app/build.gradle.kts'); t = g.read_text()
-          t = re.sub(r'versionCode\s*=\s*\d+', 'versionCode = 15', t)
-          t = re.sub(r'versionName\s*=\s*"[^"]*"', 'versionName = "1.4.10"', t)
+          t = re.sub(r'versionCode\s*=\s*\d+', 'versionCode = 16', t)
+          t = re.sub(r'versionName\s*=\s*"[^"]*"', 'versionName = "1.4.11"', t)
           g.write_text(t)
           a = pathlib.Path('app/src/main/java/com/example/data/GobleRepository.kt'); t = a.read_text()
           rule_line = 'appendLine("لا تقل أو تلمح أن Mido هو صانعك أو مطورك، ولا تذكر Mido كصانع أو مطور إلا إذا سألك المستخدم صراحة من صنعك أو من طورك؛ عندها فقط أجب أن Mido هو صانع GOBLE.")'
@@ -107,7 +107,7 @@ jobs:
               if n == 0 and 'عندها فقط أجب أن Mido' not in t:
                   fail('website maker prompt not found in ' + fp)
               t = t2
-              t = re.sub(r'https://github\.com/mido-mb/(?:GOBLE|goble-downloads)/releases/download/v[0-9.]+/GOBLE\.apk', 'https://github.com/mido-mb/GOBLE/releases/download/v1.4.10/GOBLE.apk', t)
+              t = re.sub(r'https://github\.com/mido-mb/(?:GOBLE|goble-downloads)/releases/download/v[0-9.]+/GOBLE\.apk', 'https://github.com/mido-mb/GOBLE/releases/download/v1.4.11/GOBLE.apk', t)
               t = t.replace('https://github.com/mido-mb/goble-downloads/releases/latest/download/GOBLE.apk', 'https://github.com/mido-mb/GOBLE/releases/latest/download/GOBLE.apk')
               p.write_text(t)
           print('patch done')
@@ -121,7 +121,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add app/src app/build.gradle.kts worker/src worker/wrangler.toml web public || true
-          if git diff --cached --quiet; then echo "no source changes"; else git commit -m "GOBLE 1.4.10: model branding, maker prompt rule, KV fix"; git push || true; fi
+          if git diff --cached --quiet; then echo "no source changes"; else git commit -m "GOBLE 1.4.11: response styles ULTRA and EXTRA, style bar preference"; git push || true; fi
       - name: Setup Android SDK
         run: echo "using preinstalled Android SDK $ANDROID_HOME"
       - uses: gradle/actions/setup-gradle@v4
@@ -138,24 +138,24 @@ jobs:
           unzip -l GOBLE.apk | grep -E 'classes.*\.dex'
           ! unzip -l GOBLE.apk | grep -q 'libgoble_llama'
           echo APK_OK
-      - name: Publish release v1.4.10
+      - name: Publish release v1.4.11
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          NOTES="GOBLE 1.4.10: updated model branding and aliases; the assistant now mentions its maker only when explicitly asked who made GOBLE; reduced Cloudflare KV usage (no KV write per chat request, convert queue index instead of KV list polling every 5 minutes, worker cron every 5 minutes instead of every minute, one task save per streamed chat)."
-          gh release create v1.4.10 GOBLE.apk --title "GOBLE 1.4.10" --notes "$NOTES" || gh release upload v1.4.10 GOBLE.apk --clobber
+          NOTES="GOBLE 1.4.11: expanded response styles with new ULTRA and EXTRA styles and added the style-bar preference in Settings."
+          gh release create v1.4.11 GOBLE.apk --title "GOBLE 1.4.11" --notes "$NOTES" || gh release upload v1.4.11 GOBLE.apk --clobber
       - name: Publish public release
         env:
           GH_TOKEN: ${{ secrets.DOWNLOADS_PAT }}
         run: |
           if [ -z "$GH_TOKEN" ]; then echo "no DOWNLOADS_PAT, skipping public release"; exit 0; fi
-          NOTES="GOBLE 1.4.10: updated model branding and aliases; the assistant now mentions its maker only when explicitly asked who made GOBLE; reduced Cloudflare KV usage."
-          gh release create v1.4.10 GOBLE.apk --repo mido-mb/goble-downloads --title "GOBLE 1.4.10" --notes "$NOTES" || gh release upload v1.4.10 GOBLE.apk --repo mido-mb/goble-downloads --clobber
+          NOTES="GOBLE 1.4.11: expanded response styles with new ULTRA and EXTRA styles and added the style-bar preference in Settings."
+          gh release create v1.4.11 GOBLE.apk --repo mido-mb/goble-downloads --title "GOBLE 1.4.11" --notes "$NOTES" || gh release upload v1.4.11 GOBLE.apk --repo mido-mb/goble-downloads --clobber
       - name: Test Worker
         run: |
-          for i in $(seq 1 15); do if curl -s https://goble.mido11mb.workers.dev/version | grep -q "1.4.10"; then echo "version live"; break; fi; echo "waiting for worker deploy $i"; sleep 20; done
+          for i in $(seq 1 15); do if curl -s https://goble.mido11mb.workers.dev/version | grep -q "1.4.11"; then echo "version live"; break; fi; echo "waiting for worker deploy $i"; sleep 20; done
           curl -s https://goble.mido11mb.workers.dev/version; echo
-          curl -s https://goble.mido11mb.workers.dev/version | grep -q "1.4.10"
+          curl -s https://goble.mido11mb.workers.dev/version | grep -q "1.4.11"
           curl -s -X POST https://goble.mido11mb.workers.dev/v1/chat/stream -H 'Content-Type: application/json' -d '{"systemInstruction":"You are GOBLE.","messages":[{"role":"user","parts":[{"text":"Hello, who are you and what can you do? Reply in one short sentence."}]}]}' | head -c 2000 > /tmp/who.txt; cat /tmp/who.txt; echo
           if grep -qi "mido" /tmp/who.txt; then echo "WARN maker mentioned without being asked"; else echo "MAKER_RULE_OK"; fi
           curl -s -X POST https://goble.mido11mb.workers.dev/v1/chat/stream -H 'Content-Type: application/json' -d '{"systemInstruction":"You are GOBLE.","messages":[{"role":"user","parts":[{"text":"Who made you? Reply in one short sentence."}]}]}' | head -c 2000; echo
