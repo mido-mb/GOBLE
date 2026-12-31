@@ -494,7 +494,6 @@ private fun ArtifactCanvasEditor(
     val undoStack = remember(activeVersion.id) { mutableStateListOf<String>() }
     var previewMode by remember { mutableStateOf(true) }
     var showConvert by remember { mutableStateOf(false) }
-    var showConvert by remember { mutableStateOf(false) }
     var showReplaceDialog by remember { mutableStateOf(false) }
     var replacementText by remember { mutableStateOf("") }
 
