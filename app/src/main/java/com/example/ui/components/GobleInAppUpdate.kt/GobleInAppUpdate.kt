@@ -37,7 +37,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private const val PUBLIC_APK_URL = "https://github.com/mido-mb/goble-downloads/releases/latest/download/GOBLE.apk"
+private const val PUBLIC_APK_URL = "https://github.com/mido-mb/GOBLE/releases/latest/download/GOBLE.apk"
 
 @Composable
 fun GobleInAppUpdateScreen(info: AppUpdateInfo, onDismiss: () -> Unit) {
@@ -49,7 +49,7 @@ fun GobleInAppUpdateScreen(info: AppUpdateInfo, onDismiss: () -> Unit) {
     var totalMb by remember { mutableStateOf(0.0) }
     var error by remember { mutableStateOf<String?>(null) }
     var apkFile by remember { mutableStateOf<File?>(null) }
-    val downloadUrl = if (info.updateUrl.contains("goble-downloads")) info.updateUrl else PUBLIC_APK_URL
+    val downloadUrl = if (info.updateUrl.contains("GOBLE")) info.updateUrl else PUBLIC_APK_URL
     fun install(file: File) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
             context.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + context.packageName)))
