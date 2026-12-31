@@ -132,7 +132,7 @@ fun resolveAccentPair(
 @Composable
 fun GobleTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
-    accentPreset: AccentPreset = AccentPreset.VIOLET,
+    accentPreset: AccentPreset = AccentPreset.SLATE,
     customAccentHex: String = "#5B5BD6",
     motionMode: MotionMode = MotionMode.FULL,
     ambientEffectsEnabled: Boolean = true,
