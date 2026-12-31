@@ -68,7 +68,7 @@ jobs:
                   subprocess.run(['gradle', '-p', str(root), 'assembleDebug', '--stacktrace'], check=True)
                   apk = root / 'app/build/outputs/apk/debug/app-debug.apk'
                   asset = f'convert-{jid}.apk'; shutil.copy(apk, asset)
-                  env = dict(os.environ); env['GH_TOKEN'] = os.environ.get('DOWNLOADS_PAT', '')
+                  env = dict(os.environ); env['GH_TOKEN'] = os.environ.get('GH_TOKEN', '')
                   r = subprocess.run(['gh', 'release', 'upload', 'converted', asset, '--repo', 'mido-mb/GOBLE', '--clobber'], env=env)
                   if r.returncode != 0:
                       subprocess.run(['gh', 'release', 'create', 'converted', asset, '--repo', 'mido-mb/GOBLE', '--title', 'Converted apps', '--notes', 'HTML apps converted by GOBLE'], env=env, check=True)
@@ -145,7 +145,7 @@ jobs:
                   shutil.copytree(app, payload / 'ConvertedApp.app')
                   asset = f'convert-{jid}.ipa'
                   subprocess.run(['zip', '-r', asset, 'Payload'], check=True)
-                  env = dict(os.environ); env['GH_TOKEN'] = os.environ.get('DOWNLOADS_PAT', '')
+                  env = dict(os.environ); env['GH_TOKEN'] = os.environ.get('GH_TOKEN', '')
                   r = subprocess.run(['gh', 'release', 'upload', 'converted', asset, '--repo', 'mido-mb/GOBLE', '--clobber'], env=env)
                   if r.returncode != 0:
                       subprocess.run(['gh', 'release', 'create', 'converted', asset, '--repo', 'mido-mb/GOBLE', '--title', 'Converted apps', '--notes', 'HTML apps converted by GOBLE'], env=env, check=True)
