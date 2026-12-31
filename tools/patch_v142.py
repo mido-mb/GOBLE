@@ -583,4 +583,4 @@ s = re.sub(r'(?m)^return outFile\n', '', s)
 if not re.search(r'(?m)^\s+outFile$', s):
     s = re.sub(r'(context\.startActivity\(intent\)\n\s*\}\n)', lambda m: m.group(1) + '        outFile\n', s, count=1)
 write(p, s)
-print('repair v5 done')
+print('repair v5 done'); p='app/src/main/java/com/example/ui/screens/GobleArtifactsScreen.kt'; s=read(p); _d='    var showConvert by remember { mutableStateOf(false) }'+chr(10); s=s.replace(_d+_d,_d); s=s.replace(_d+_d,_d); write(p,s); print('repair v6 dedupe showConvert done')
