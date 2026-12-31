@@ -274,25 +274,6 @@ fun GobleToolsScreen(
         }
     }
 
-    if (showLiveVoiceOverlay) {
-        FullScreenLiveVoiceOverlay(
-            isListening = isListeningVoice,
-            isThinking = isThinkingVoice,
-            isSpeaking = isSpeakingVoice,
-            amplitude = voiceAmplitude,
-            partialTranscript = partialTranscript,
-            liveCaption = liveVoiceCaption,
-            continuousVoice = continuousVoice,
-            onToggleContinuous = onToggleContinuousVoice,
-            onStart = onStartLiveVoice,
-            onStopOrInterrupt = onStopLiveVoice,
-            onClose = {
-                onStopLiveVoice()
-                onDismissLiveVoiceOverlay()
-            },
-        )
-    }
-
     when (activeTool) {
 
         "study" -> {
@@ -652,7 +633,7 @@ private fun SpreadsheetReportCard(
 }
 
 @Composable
-private fun FullScreenLiveVoiceOverlay(
+internal fun FullScreenLiveVoiceOverlay(
     isListening: Boolean,
     isThinking: Boolean,
     isSpeaking: Boolean,

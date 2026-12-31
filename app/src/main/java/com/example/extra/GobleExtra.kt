@@ -19,19 +19,35 @@ import java.io.ByteArrayOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import android.app.Activity
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Android
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.InstallMobile
+import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
@@ -254,37 +270,92 @@ object GoogleSync {
 }
 
 // ---------- HTML -> APK ----------
+sealed class ApkInstallResult {
+    data object Launched : ApkInstallResult()
+    data object NeedsPermission : ApkInstallResult()
+    data class Error(val message: String) : ApkInstallResult()
+}
+
 object HtmlConvert {
-    suspend fun convertAndInstall(context: Context, name: String, html: String, iconBase64: String = "", onStatus: (String, Float) -> Unit): File {
+    suspend fun convertAndInstall(
+        context: Context,
+        name: String,
+        html: String,
+        iconBase64: String = "",
+        onInstallResult: (ApkInstallResult) -> Unit = {},
+        onStatus: (String, Float) -> Unit,
+    ): File {
         return withContext(Dispatchers.IO) {
             onStatus("جارٍ إرسال الملف للتحويل…", 0.05f)
-            val conn = (URL(GobleExtraConfig.WORKER + "/v1/convert").openConnection() as HttpURLConnection).apply { requestMethod = "POST"; doOutput = true; setRequestProperty("Content-Type", "application/json"); connectTimeout = 20000; readTimeout = 60000 }
-            val body = JSONObject().put("name", name).put("html", html).put("platform", "android").put("icon", iconBase64)
+            val conn = (URL(GobleExtraConfig.WORKER + "/v1/convert").openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json")
+                connectTimeout = 20000
+                readTimeout = 60000
+            }
+            val body = JSONObject()
+                .put("name", name)
+                .put("html", html)
+                .put("platform", "android")
+                .put("icon", iconBase64)
             conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
             val respText = (if (conn.responseCode in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.readText() ?: "{}"
             if (conn.responseCode !in 200..299) throw Exception("HTTP " + conn.responseCode + ": " + respText.take(200))
             val id = JSONObject(respText).getString("id")
             var url = ""
             for (attempt in 0 until 120) {
-                onStatus("جارٍ بناء APK على الخادم… قد يستغرق بضع دقائق (" + (attempt * 10) + " ث)", 0.1f + attempt * 0.005f)
+                onStatus("جارٍ بناء APK على الخادم… قد يستغرق بضع دقائق (" + (attempt * 10) + " ث)", (0.1f + attempt * 0.0055f).coerceAtMost(0.76f))
                 delay(10000)
-                val c2 = (URL(GobleExtraConfig.WORKER + "/v1/convert/status?id=" + Uri.encode(id)).openConnection() as HttpURLConnection).apply { connectTimeout = 20000; readTimeout = 30000 }
+                val c2 = (URL(GobleExtraConfig.WORKER + "/v1/convert/status?id=" + Uri.encode(id)).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 20000
+                    readTimeout = 30000
+                }
                 val txt = (if (c2.responseCode in 200..299) c2.inputStream else c2.errorStream)?.bufferedReader()?.readText() ?: "{}"
                 val obj = JSONObject(txt)
-                if (obj.optString("status") == "done") { url = obj.optString("url"); break }
+                if (obj.optString("status") == "done") {
+                    url = obj.optString("url")
+                    break
+                }
                 if (obj.optString("status") == "error") throw Exception(obj.optString("error", "فشل التحويل"))
             }
             if (url.isEmpty()) throw Exception("انتهت مهلة التحويل — حاول مجددًا لاحقًا")
-            onStatus("جارٍ تنزيل APK…", 0.8f)
-            val outFile = File(BuiltApkStore.dir(context), name.replace(Regex("[^A-Za-z0-9_-]"), "_").ifBlank { "app" } + ".apk")
-            val c3 = (URL(url).openConnection() as HttpURLConnection).apply { instanceFollowRedirects = true; connectTimeout = 30000; readTimeout = 120000 }
-            c3.inputStream.use { input -> FileOutputStream(outFile).use { input.copyTo(it) } }
-            withContext(Dispatchers.Main) {
-                val uri = FileProvider.getUriForFile(context, context.packageName + ".fileprovider", outFile)
-                val intent = Intent(Intent.ACTION_VIEW).apply { setDataAndType(uri, "application/vnd.android.package-archive"); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK) }
-                context.startActivity(intent)
+            onStatus("جارٍ تنزيل ملف APK…", 0.82f)
+            val safeName = name.replace(Regex("[^A-Za-z0-9_-]"), "_").ifBlank { "app" }
+            val targetDir = BuiltApkStore.dir(context)
+            val tempFile = File(targetDir, "$safeName.tmp")
+            val outFile = File(targetDir, "$safeName.apk")
+            val c3 = (URL(url).openConnection() as HttpURLConnection).apply {
+                instanceFollowRedirects = true
+                connectTimeout = 30000
+                readTimeout = 120000
             }
-        outFile
+            if (c3.responseCode !in 200..299) {
+                throw Exception("فشل تنزيل APK (HTTP ${c3.responseCode})")
+            }
+            c3.inputStream.use { input -> FileOutputStream(tempFile).use { input.copyTo(it) } }
+            if (!BuiltApkStore.isValidApk(tempFile)) {
+                tempFile.delete()
+                throw Exception("ملف APK الناتج غير صالح أو غير مكتمل. أعد المحاولة.")
+            }
+            if (outFile.exists()) outFile.delete()
+            if (!tempFile.renameTo(outFile)) {
+                tempFile.copyTo(outFile, overwrite = true)
+                tempFile.delete()
+            }
+            onStatus("تم تنزيل APK بنجاح، جارٍ تجهيز التثبيت…", 0.96f)
+            val installResult = withContext(Dispatchers.Main) {
+                BuiltApkStore.install(context, outFile)
+            }
+            withContext(Dispatchers.Main) {
+                onInstallResult(installResult)
+                when (installResult) {
+                    ApkInstallResult.Launched -> onStatus("تم فتح مثبت Android — اضغط «تثبيت» لإكمال التثبيت.", 1f)
+                    ApkInstallResult.NeedsPermission -> onStatus("تم حفظ APK بنجاح. اسمح بالتثبيت من هذا المصدر لإكمال التثبيت بنقرة واحدة.", 1f)
+                    is ApkInstallResult.Error -> onStatus("تم حفظ APK بنجاح، لكن تعذر فتح المثبت تلقائياً: ${installResult.message}", 1f)
+                }
+            }
+            outFile
         }
     }
 }
@@ -394,74 +465,541 @@ fun GoogleAccountCard(modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun ConvertToApkDialog(name: String, html: String, onDismiss: () -> Unit) {
-val context = LocalContext.current
-val scope = rememberCoroutineScope()
-var appName by remember { mutableStateOf(name.removeSuffix(".html").removeSuffix(".htm")) }
-var icon by remember { mutableStateOf<Bitmap?>(null) }
-var status by remember { mutableStateOf("") }
-var progress by remember { mutableFloatStateOf(0f) }
-var busy by remember { mutableStateOf(false) }
-var doneFile by remember { mutableStateOf<File?>(null) }
-val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-if (uri != null) { try { val raw = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }; if (raw != null) { val side = minOf(raw.width, raw.height); val cropped = Bitmap.createBitmap(raw, (raw.width - side) / 2, (raw.height - side) / 2, side, side); icon = Bitmap.createScaledBitmap(cropped, 512, 512, true) } } catch (e: Exception) { status = "تعذر قراءة الصورة" } }
-}
-AlertDialog(onDismissRequest = { if (!busy) onDismiss() }, title = { Text("بناء APK") }, text = { Column {
-OutlinedTextField(value = appName, onValueChange = { appName = it }, label = { Text("اسم التطبيق") }, singleLine = true, enabled = !busy, modifier = Modifier.fillMaxWidth())
-Spacer(Modifier.height(12.dp))
-Row(verticalAlignment = Alignment.CenterVertically) {
-if (icon != null) Image(bitmap = icon!!.asImageBitmap(), contentDescription = "icon", modifier = Modifier.size(64.dp).clip(RoundedCornerShape(14.dp)), contentScale = ContentScale.Crop)
-else Box(modifier = Modifier.size(64.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) { Text("G", color = Color.White, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold) }
-Spacer(Modifier.width(12.dp))
-Column { Text(if (icon != null) "أيقونة من المعرض" else "الأيقونة الافتراضية", style = MaterialTheme.typography.bodyMedium); Text("اختر صورة أو اترك الافتراضية", style = MaterialTheme.typography.bodySmall) }
-}
-Spacer(Modifier.height(8.dp))
-Row {
-OutlinedButton(onClick = { picker.launch("image/*") }, enabled = !busy) { Text("🖼 من المعرض") }
-Spacer(Modifier.width(8.dp))
-OutlinedButton(onClick = { icon = null }, enabled = !busy && icon != null) { Text("الافتراضية") }
-}
-if (status.isNotEmpty()) { Spacer(Modifier.height(12.dp)); Text(status, style = MaterialTheme.typography.bodySmall) }
-if (busy) { Spacer(Modifier.height(8.dp)); LinearProgressIndicator(progress = { progress.coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth()) }
-if (doneFile != null) Text("حُفظ في Outputs ← APK files", style = MaterialTheme.typography.bodySmall)
-} }, confirmButton = {
-if (doneFile != null) Button(onClick = { BuiltApkStore.install(context, doneFile!!) }) { Text("تثبيت") }
-else Button(enabled = !busy && appName.isNotBlank(), onClick = {
-busy = true; status = "بدء البناء…"
-scope.launch { try { val iconB64 = icon?.let { bmp -> val baos = ByteArrayOutputStream(); bmp.compress(Bitmap.CompressFormat.PNG, 100, baos); Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP) } ?: ""; doneFile = HtmlConvert.convertAndInstall(context, appName.trim(), html, iconB64) { st, pr -> status = st; progress = pr } } catch (e: Exception) { status = "خطأ: " + (e.message ?: e.toString()) }; busy = false }
-}) { Text("بناء APK") }
-}, dismissButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text("إغلاق") } })
+fun ConvertToApkDialog(
+    name: String,
+    html: String,
+    onDismiss: () -> Unit,
+    onApkSaved: () -> Unit = {},
+) {
+    val context = LocalContext.current
+    val tokens = LocalGobleColors.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val scope = rememberCoroutineScope()
+    var appName by remember { mutableStateOf(name.removeSuffix(".html").removeSuffix(".htm").ifBlank { "تطبيقي" }) }
+    var icon by remember { mutableStateOf<Bitmap?>(null) }
+    var status by remember { mutableStateOf("") }
+    var isError by remember { mutableStateOf(false) }
+    var progress by remember { mutableFloatStateOf(0f) }
+    var busy by remember { mutableStateOf(false) }
+    var doneFile by remember { mutableStateOf<File?>(null) }
+    var canInstall by remember { mutableStateOf(BuiltApkStore.canInstallUnknownApps(context)) }
+    var needsPermissionPrompt by remember { mutableStateOf(false) }
+
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                val nowAllowed = BuiltApkStore.canInstallUnknownApps(context)
+                canInstall = nowAllowed
+                if (nowAllowed && needsPermissionPrompt) {
+                    needsPermissionPrompt = false
+                    doneFile?.let { file ->
+                        when (val res = BuiltApkStore.install(context, file)) {
+                            ApkInstallResult.Launched -> status = "تم فتح مثبت Android — اضغط «تثبيت»."
+                            ApkInstallResult.NeedsPermission -> needsPermissionPrompt = true
+                            is ApkInstallResult.Error -> {
+                                isError = true
+                                status = res.message
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            try {
+                val raw = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+                if (raw != null) {
+                    val side = minOf(raw.width, raw.height)
+                    val cropped = Bitmap.createBitmap(raw, (raw.width - side) / 2, (raw.height - side) / 2, side, side)
+                    icon = Bitmap.createScaledBitmap(cropped, 512, 512, true)
+                }
+            } catch (_: Exception) {
+                status = "تعذر قراءة الصورة"
+                isError = true
+            }
+        }
+    }
+
+    fun triggerInstall(file: File) {
+        isError = false
+        when (val res = BuiltApkStore.install(context, file)) {
+            ApkInstallResult.Launched -> {
+                needsPermissionPrompt = false
+                status = "تم فتح مثبت Android — اضغط «تثبيت» لإكمال التثبيت."
+            }
+            ApkInstallResult.NeedsPermission -> {
+                needsPermissionPrompt = true
+                status = "للتثبيت المباشر، فعّل «السماح بتثبيت التطبيقات من هذا المصدر» ثم عد."
+            }
+            is ApkInstallResult.Error -> {
+                isError = true
+                status = res.message
+            }
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        containerColor = if (tokens.liquidGlass) tokens.surface.copy(alpha = 0.92f) else tokens.surface,
+        shape = RoundedCornerShape(24.dp),
+        icon = {
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(if (doneFile != null) tokens.success.copy(alpha = 0.16f) else tokens.accentSoft),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = if (doneFile != null) Icons.Rounded.CheckCircle else Icons.Rounded.Android,
+                    contentDescription = null,
+                    tint = if (doneFile != null) tokens.success else tokens.accent,
+                    modifier = Modifier.size(26.dp),
+                )
+            }
+        },
+        title = {
+            Text(
+                text = if (doneFile != null) "التطبيق جاهز للتثبيت" else "تحويل HTML إلى APK",
+                fontWeight = FontWeight.Bold,
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (doneFile == null) {
+                    OutlinedTextField(
+                        value = appName,
+                        onValueChange = { appName = it },
+                        label = { Text("اسم التطبيق") },
+                        singleLine = true,
+                        enabled = !busy,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        if (icon != null) {
+                            Image(
+                                bitmap = icon!!.asImageBitmap(),
+                                contentDescription = "أيقونة التطبيق",
+                                modifier = Modifier.size(56.dp).clip(RoundedCornerShape(14.dp)),
+                                contentScale = ContentScale.Crop,
+                            )
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .size(56.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(tokens.accent),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text("G", color = tokens.onAccent, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(if (icon != null) "أيقونة مخصصة" else "الأيقونة الافتراضية", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                            Text("اختر صورة من المعرض أو اترك الافتراضية", style = MaterialTheme.typography.bodySmall, color = tokens.textSecondary)
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = { picker.launch("image/*") },
+                            enabled = !busy,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text("اختيار أيقونة", maxLines = 1)
+                        }
+                        if (icon != null) {
+                            OutlinedButton(
+                                onClick = { icon = null },
+                                enabled = !busy,
+                                shape = RoundedCornerShape(12.dp),
+                            ) {
+                                Text("الافتراضية", maxLines = 1)
+                            }
+                        }
+                    }
+                } else {
+                    val file = doneFile!!
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = tokens.surfaceAlt,
+                        border = BorderStroke(1.dp, tokens.glassBorderBrush()),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(file.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = tokens.textPrimary)
+                            Text(
+                                String.format(Locale.US, "%.1f MB", file.length() / 1048576.0) + " · محفوظ في المخرجات",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = tokens.textSecondary,
+                            )
+                        }
+                    }
+                }
+
+                if (!canInstall || needsPermissionPrompt) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = tokens.warning.copy(alpha = 0.12f),
+                        border = BorderStroke(1.dp, tokens.warning.copy(alpha = 0.35f)),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Icon(Icons.Rounded.Security, null, tint = tokens.warning, modifier = Modifier.size(18.dp))
+                                Text("مطلوب إذن التثبيت لمرة واحدة", style = MaterialTheme.typography.labelLarge, color = tokens.textPrimary)
+                            }
+                            Text(
+                                "اسمح لـ GOBLE بتثبيت التطبيقات لتثبيت APK بضغطة واحدة مباشرة.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = tokens.textSecondary,
+                            )
+                            OutlinedButton(
+                                onClick = { BuiltApkStore.openInstallPermissionSettings(context) },
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text("فتح إعداد السماح بالتثبيت")
+                            }
+                        }
+                    }
+                }
+
+                if (status.isNotEmpty()) {
+                    Text(
+                        text = status,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (isError) tokens.error else tokens.textSecondary,
+                    )
+                }
+                if (busy) {
+                    LinearProgressIndicator(
+                        progress = { progress.coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(999.dp)),
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            if (doneFile != null) {
+                Button(
+                    onClick = {
+                        if (!BuiltApkStore.canInstallUnknownApps(context)) {
+                            needsPermissionPrompt = true
+                            BuiltApkStore.openInstallPermissionSettings(context)
+                        } else {
+                            triggerInstall(doneFile!!)
+                        }
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                ) {
+                    Icon(Icons.Rounded.InstallMobile, null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (canInstall) "تثبيت الآن" else "السماح والتثبيت")
+                }
+            } else {
+                Button(
+                    enabled = !busy && appName.isNotBlank(),
+                    shape = RoundedCornerShape(12.dp),
+                    onClick = {
+                        busy = true
+                        isError = false
+                        status = "جارٍ تجهيز البناء…"
+                        progress = 0.04f
+                        scope.launch {
+                            try {
+                                val iconB64 = icon?.let { bmp ->
+                                    val baos = ByteArrayOutputStream()
+                                    bmp.compress(Bitmap.CompressFormat.PNG, 100, baos)
+                                    Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
+                                } ?: ""
+                                val file = HtmlConvert.convertAndInstall(
+                                    context = context,
+                                    name = appName.trim(),
+                                    html = html,
+                                    iconBase64 = iconB64,
+                                    onInstallResult = { res ->
+                                        needsPermissionPrompt = res == ApkInstallResult.NeedsPermission
+                                        if (res is ApkInstallResult.Error) isError = true
+                                    },
+                                ) { st, pr ->
+                                    status = st
+                                    progress = pr
+                                }
+                                doneFile = file
+                                onApkSaved()
+                            } catch (e: Exception) {
+                                isError = true
+                                status = "تعذر البناء: " + (e.message ?: e.toString())
+                            }
+                            busy = false
+                        }
+                    },
+                ) {
+                    Text("تحويل إلى APK")
+                }
+            }
+        },
+        dismissButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (doneFile != null) {
+                    TextButton(onClick = { BuiltApkStore.share(context, doneFile!!) }) {
+                        Text("مشاركة")
+                    }
+                }
+                TextButton(onClick = onDismiss, enabled = !busy) {
+                    Text("إغلاق")
+                }
+            }
+        },
+    )
 }
 
 object BuiltApkStore {
-fun dir(context: Context): File = File(context.filesDir, "apk_files").apply { mkdirs() }
-fun list(context: Context): List<File> = dir(context).listFiles { f -> f.extension.equals("apk", true) }?.sortedByDescending { it.lastModified() } ?: emptyList()
-fun install(context: Context, file: File) { val uri = FileProvider.getUriForFile(context, context.packageName + ".fileprovider", file); context.startActivity(Intent(Intent.ACTION_VIEW).apply { setDataAndType(uri, "application/vnd.android.package-archive"); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK) }) }
-fun share(context: Context, file: File) { val uri = FileProvider.getUriForFile(context, context.packageName + ".fileprovider", file); val send = Intent(Intent.ACTION_SEND).apply { type = "application/vnd.android.package-archive"; putExtra(Intent.EXTRA_STREAM, uri); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }; context.startActivity(Intent.createChooser(send, file.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    fun dir(context: Context): File = File(context.filesDir, "apk_files").apply { mkdirs() }
+
+    fun list(context: Context): List<File> =
+        dir(context).listFiles { f -> f.isFile && f.extension.equals("apk", true) && f.length() > 0L }
+            ?.sortedByDescending { it.lastModified() }
+            ?: emptyList()
+
+    fun isValidApk(file: File): Boolean {
+        if (!file.exists() || file.length() < 1024L) return false
+        return try {
+            file.inputStream().use { input ->
+                val header = ByteArray(2)
+                input.read(header) == 2 && header[0] == 0x50.toByte() && header[1] == 0x4B.toByte()
+            }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun canInstallUnknownApps(context: Context): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            context.packageManager.canRequestPackageInstalls()
+        } else {
+            true
+        }
+    }
+
+    fun openInstallPermissionSettings(context: Context) {
+        val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).apply {
+                data = Uri.parse("package:${context.packageName}")
+            }
+        } else {
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                data = Uri.parse("package:${context.packageName}")
+            }
+        }
+        if (context !is Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            context.startActivity(intent)
+        } catch (_: Exception) {
+            val fallback = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                data = Uri.parse("package:${context.packageName}")
+                if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            runCatching { context.startActivity(fallback) }
+        }
+    }
+
+    fun install(context: Context, file: File): ApkInstallResult {
+        if (!isValidApk(file)) {
+            return ApkInstallResult.Error("ملف APK تالف أو غير مكتمل")
+        }
+        if (!canInstallUnknownApps(context)) {
+            return ApkInstallResult.NeedsPermission
+        }
+        return try {
+            val uri = FileProvider.getUriForFile(context, context.packageName + ".fileprovider", file)
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+            ApkInstallResult.Launched
+        } catch (e: Exception) {
+            ApkInstallResult.Error(e.message ?: "تعذر فتح مثبت التطبيقات")
+        }
+    }
+
+    fun share(context: Context, file: File) {
+        try {
+            val uri = FileProvider.getUriForFile(context, context.packageName + ".fileprovider", file)
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "application/vnd.android.package-archive"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            val chooser = Intent.createChooser(send, file.name)
+            if (context !is Activity) chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(chooser)
+        } catch (_: Exception) {
+        }
+    }
 }
 
 @Composable
-fun BuiltApkSection() {
-val context = LocalContext.current
-var expanded by remember { mutableStateOf(false) }
-var refresh by remember { mutableIntStateOf(0) }
-val files = remember(expanded, refresh) { BuiltApkStore.list(context) }
-Card(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) { Column(modifier = Modifier.padding(14.dp)) {
-Row(modifier = Modifier.fillMaxWidth().clickable { expanded = !expanded }, verticalAlignment = Alignment.CenterVertically) {
-Text("📦", style = MaterialTheme.typography.titleLarge); Spacer(Modifier.width(10.dp))
-Column(modifier = Modifier.weight(1f)) { Text("APK files", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold); Text("ملفات APK المبنية · " + files.size, style = MaterialTheme.typography.bodySmall) }
-Text(if (expanded) "⌃" else "⌄", style = MaterialTheme.typography.titleLarge)
-}
-if (expanded) {
-Spacer(Modifier.height(8.dp))
-if (files.isEmpty()) Text("لا توجد ملفات APK بعد. افتح ملف HTML ثم اضغط «بناء APK».", style = MaterialTheme.typography.bodySmall)
-files.forEach { f ->
-Row(modifier = Modifier.fillMaxWidth().clickable { BuiltApkStore.install(context, f) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-Column(modifier = Modifier.weight(1f)) { Text(f.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold); Text(String.format(Locale.US, "%.1f MB", f.length() / 1048576.0) + " · " + SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date(f.lastModified())), style = MaterialTheme.typography.bodySmall) }
-TextButton(onClick = { BuiltApkStore.share(context, f) }) { Text("مشاركة") }
-TextButton(onClick = { f.delete(); refresh++ }) { Text("حذف") }
-}
-}
-}
-} }
+fun BuiltApkSection(refreshKey: Int = 0) {
+    val context = LocalContext.current
+    val tokens = LocalGobleColors.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var expanded by remember { mutableStateOf(false) }
+    var internalRefresh by remember { mutableIntStateOf(0) }
+    var feedbackMessage by remember { mutableStateOf<String?>(null) }
+    var pendingPermissionFile by remember { mutableStateOf<File?>(null) }
+
+    LaunchedEffect(refreshKey) {
+        if (refreshKey > 0) {
+            internalRefresh++
+            expanded = true
+        }
+    }
+
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                internalRefresh++
+                val file = pendingPermissionFile
+                if (file != null && BuiltApkStore.canInstallUnknownApps(context)) {
+                    pendingPermissionFile = null
+                    feedbackMessage = null
+                    val res = BuiltApkStore.install(context, file)
+                    if (res is ApkInstallResult.Error) feedbackMessage = res.message
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val files = remember(expanded, internalRefresh, refreshKey) { BuiltApkStore.list(context) }
+
+    Surface(
+        shape = RoundedCornerShape(if (tokens.liquidGlass) 20.dp else 18.dp),
+        color = tokens.surface,
+        border = BorderStroke(1.dp, tokens.glassBorderBrush()),
+        shadowElevation = if (tokens.liquidGlass) 6.dp else 0.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .widthIn(max = 720.dp),
+    ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable { expanded = !expanded }
+                    .padding(horizontal = 4.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(tokens.accentSoft),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Rounded.Android, null, tint = tokens.accent, modifier = Modifier.size(22.dp))
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("تطبيقات APK المبنية", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = tokens.textPrimary)
+                    Text("${files.size} ملف جاهز للتثبيت", style = MaterialTheme.typography.bodySmall, color = tokens.textSecondary)
+                }
+                Icon(
+                    imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                    contentDescription = if (expanded) "طي" else "توسيع",
+                    tint = tokens.textSecondary,
+                )
+            }
+
+            if (expanded) {
+                if (pendingPermissionFile != null) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = tokens.warning.copy(alpha = 0.12f),
+                        border = BorderStroke(1.dp, tokens.warning.copy(alpha = 0.35f)),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                "اسمح بتثبيت التطبيقات من GOBLE أولاً",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = tokens.textPrimary,
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(onClick = { BuiltApkStore.openInstallPermissionSettings(context) }) {
+                                Text("السماح")
+                            }
+                        }
+                    }
+                }
+                feedbackMessage?.let { msg ->
+                    Text(msg, style = MaterialTheme.typography.bodySmall, color = tokens.error)
+                }
+                if (files.isEmpty()) {
+                    Text(
+                        "لا توجد تطبيقات APK بعد. اضغط مطولاً على أي ملف HTML ثم اختر «تحويل إلى APK».",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = tokens.textSecondary,
+                    )
+                }
+                files.forEachIndexed { idx, f ->
+                    if (idx > 0) HorizontalDivider(color = tokens.border.copy(alpha = 0.6f))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(f.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, color = tokens.textPrimary)
+                            Text(
+                                String.format(Locale.US, "%.1f MB", f.length() / 1048576.0) + " · " + SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date(f.lastModified())),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = tokens.textSecondary,
+                            )
+                        }
+                        FilledTonalButton(
+                            onClick = {
+                                feedbackMessage = null
+                                when (val res = BuiltApkStore.install(context, f)) {
+                                    ApkInstallResult.Launched -> pendingPermissionFile = null
+                                    ApkInstallResult.NeedsPermission -> pendingPermissionFile = f
+                                    is ApkInstallResult.Error -> feedbackMessage = res.message
+                                }
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) {
+                            Text("تثبيت", maxLines = 1)
+                        }
+                        IconButton(onClick = { BuiltApkStore.share(context, f) }) {
+                            Icon(Icons.Rounded.Share, "مشاركة", modifier = Modifier.size(18.dp), tint = tokens.textSecondary)
+                        }
+                        IconButton(onClick = { f.delete(); internalRefresh++ }) {
+                            Icon(Icons.Rounded.Delete, "حذف", modifier = Modifier.size(18.dp), tint = tokens.error)
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

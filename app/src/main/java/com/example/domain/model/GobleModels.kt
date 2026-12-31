@@ -177,6 +177,7 @@ data class GoblePreferences(
     val motionMode: MotionMode = MotionMode.FULL,
     val ambientEffectsEnabled: Boolean = true,
     val soundEffectsEnabled: Boolean = false,
+    val liquidGlassEnabled: Boolean = false,
     val homeBackgroundUri: String = "",
     val chatBackgroundUri: String = "",
     val chatBackgroundIsVideo: Boolean = false,

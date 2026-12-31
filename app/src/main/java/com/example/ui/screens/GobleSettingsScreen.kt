@@ -142,6 +142,7 @@ fun GobleSettingsScreen(
     onSetMotionMode: (MotionMode) -> Unit,
     onSetAmbientEffectsEnabled: (Boolean) -> Unit,
     onSetSoundEffectsEnabled: (Boolean) -> Unit,
+    onSetLiquidGlassEnabled: (Boolean) -> Unit = {},
     onSetDemoModeEnabled: (Boolean) -> Unit,
     onSetBiometricEnabled: (Boolean) -> Unit,
     onSetMemoryEnabled: (Boolean) -> Unit,
@@ -484,6 +485,17 @@ fun GobleSettingsScreen(
                                         )
                                     }
                                 }
+
+                                HorizontalDivider(color = tokens.border)
+                                SwitchRow(
+                                    title = "مظهر الزجاج السائل",
+                                    subtitle = "أسطح شفافة متألقة بحدود ضوئية ناعمة فوق الخلفية",
+                                    checked = preferences.liquidGlassEnabled,
+                                    onCheckedChange = {
+                                        feedback.perform(GobleFeedbackEvent.TAP)
+                                        onSetLiquidGlassEnabled(it)
+                                    },
+                                )
 
                                 HorizontalDivider(color = tokens.border)
                                 Row(
@@ -1142,9 +1154,10 @@ private fun SettingsCard(
     ) {
         Text(title, style = MaterialTheme.typography.labelLarge, color = tokens.accent, modifier = Modifier.padding(horizontal = 4.dp))
         Surface(
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(if (tokens.liquidGlass) 20.dp else 16.dp),
             color = tokens.surface,
-            border = BorderStroke(1.dp, tokens.border),
+            border = BorderStroke(1.dp, tokens.glassBorderBrush()),
+            shadowElevation = if (tokens.liquidGlass) 6.dp else 0.dp,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(

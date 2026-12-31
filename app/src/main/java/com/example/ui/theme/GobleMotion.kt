@@ -316,8 +316,19 @@ fun Modifier.gobleAmbientBackground(
         0.7f
     }
 
-    val primaryAlpha = if (isDark) 0.11f else 0.08f
-    val secondaryAlpha = if (isDark) 0.06f else 0.045f
+    val isGlass = LocalGobleColors.current.liquidGlass
+    val primaryAlpha = when {
+        isGlass && isDark -> 0.22f
+        isGlass -> 0.16f
+        isDark -> 0.11f
+        else -> 0.08f
+    }
+    val secondaryAlpha = when {
+        isGlass && isDark -> 0.14f
+        isGlass -> 0.10f
+        isDark -> 0.06f
+        else -> 0.045f
+    }
 
     this.drawBehind {
         val cx1 = size.width * (0.28f + 0.14f * cos(phase))

@@ -17,6 +17,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -52,12 +53,28 @@ data class GobleColors(
     val codeString: Color,
     val codeKeyword: Color,
     val highlightMatch: Color,
+    val liquidGlass: Boolean = false,
+    val glassHighlight: Color = border,
+    val glassLowlight: Color = border,
     // Compatibility aliases so every component reads tokens cleanly
     val cardBorder: Color = border,
     val userBubble: Color = surfaceAlt,
     val composerBg: Color = surface,
     val pillBg: Color = surfaceAlt,
-)
+) {
+    fun glassBorderBrush(): Brush = if (liquidGlass) {
+        Brush.linearGradient(listOf(glassHighlight, glassLowlight, border.copy(alpha = 0.35f)))
+    } else {
+        Brush.linearGradient(listOf(border, border))
+    }
+
+    fun glassSurfaceBrush(): Brush = if (liquidGlass) {
+        val topTint = if (isDark) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.52f)
+        Brush.verticalGradient(listOf(topTint, surface))
+    } else {
+        Brush.verticalGradient(listOf(surface, surface))
+    }
+}
 
 private val DefaultTokens = GobleColors(
     isDark = false,
@@ -120,6 +137,7 @@ fun GobleTheme(
     motionMode: MotionMode = MotionMode.FULL,
     ambientEffectsEnabled: Boolean = true,
     soundEffectsEnabled: Boolean = false,
+    liquidGlassEnabled: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val systemDark = isSystemInDarkTheme()
@@ -158,16 +176,24 @@ fun GobleTheme(
         else -> LightBackground
     }
     val targetSurface = when {
+        liquidGlassEnabled && isAmoled -> Color(0xFF141418).copy(alpha = 0.62f)
+        liquidGlassEnabled && isDark -> DarkSurface.copy(alpha = 0.60f)
+        liquidGlassEnabled -> Color.White.copy(alpha = 0.66f)
         isAmoled -> AmoledSurface
         isDark -> DarkSurface
         else -> LightSurface
     }
     val targetSurfaceAlt = when {
+        liquidGlassEnabled && isAmoled -> Color(0xFF1E1E24).copy(alpha = 0.56f)
+        liquidGlassEnabled && isDark -> DarkSurfaceAlt.copy(alpha = 0.52f)
+        liquidGlassEnabled -> Color.White.copy(alpha = 0.50f)
         isAmoled -> AmoledSurfaceAlt
         isDark -> DarkSurfaceAlt
         else -> LightSurfaceAlt
     }
     val targetBorder = when {
+        liquidGlassEnabled && isDark -> Color.White.copy(alpha = 0.22f)
+        liquidGlassEnabled -> Color.White.copy(alpha = 0.78f)
         isAmoled -> AmoledBorder
         isDark -> DarkBorder
         else -> LightBorder
@@ -201,6 +227,9 @@ fun GobleTheme(
         codeString = CodeBlockString,
         codeKeyword = if (isDark) accent else DarkDefaultAccent,
         highlightMatch = accent.copy(alpha = if (isDark) 0.28f else 0.18f),
+        liquidGlass = liquidGlassEnabled,
+        glassHighlight = if (isDark) Color.White.copy(alpha = 0.34f) else Color.White.copy(alpha = 0.92f),
+        glassLowlight = if (isDark) accent.copy(alpha = 0.22f) else accent.copy(alpha = 0.18f),
     )
 
     val colorScheme = if (isDark) {

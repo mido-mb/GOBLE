@@ -80,6 +80,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.example.R
+import com.example.data.local.AssistantEntity
 import com.example.data.local.MessageEntity
 import com.example.data.util.ExportHelper
 import com.example.domain.model.GenerationState
@@ -131,6 +132,7 @@ fun GobleChatScreen(
     onPickFile: () -> Unit,
     onRemoveAttachment: () -> Unit,
     onToggleVoice: () -> Unit,
+    onOpenLiveVoice: () -> Unit = {},
     onSend: () -> Unit,
     onStop: () -> Unit,
     onRetry: () -> Unit,
@@ -144,6 +146,9 @@ fun GobleChatScreen(
     onCopied: (String) -> Unit,
     onOpenArtifact: (title: String, language: String, content: String) -> Unit,
     onOpenSettings: () -> Unit,
+    assistants: List<AssistantEntity> = emptyList(),
+    activeAssistantId: Long? = null,
+    onSendToAssistant: (Long) -> Unit = { onSend() },
     modifier: Modifier = Modifier,
 ) {
     val tokens = LocalGobleColors.current
@@ -396,8 +401,12 @@ fun GobleChatScreen(
             onPickFile = onPickFile,
             onRemoveAttachment = onRemoveAttachment,
             onToggleVoice = onToggleVoice,
+            onOpenLiveVoice = onOpenLiveVoice,
             onSend = onSend,
             onStop = onStop,
+            assistants = assistants,
+            activeAssistantId = activeAssistantId,
+            onSendToAssistant = onSendToAssistant,
         )
     }
     }

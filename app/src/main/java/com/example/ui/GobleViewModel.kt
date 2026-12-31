@@ -11,6 +11,7 @@ import com.example.data.GobleRepository
 import com.example.data.demo.DemoReplyProvider
 import com.example.data.local.ArtifactEntity
 import com.example.data.local.AssistantEntity
+import com.example.data.local.AssistantMemoryEntity
 import com.example.data.local.MemoryEntity
 import com.example.data.local.MessageEntity
 import com.example.data.local.ProjectEntity
@@ -89,6 +90,9 @@ class GobleViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val assistants: StateFlow<List<AssistantEntity>> = repository.assistants
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val assistantMemories: StateFlow<List<AssistantMemoryEntity>> = repository.assistantMemories
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val memories: StateFlow<List<MemoryEntity>> = repository.memories
@@ -302,6 +306,12 @@ class GobleViewModel(
         _activeSessionId.value = sessionId
         _inChatSearch.value = ""
         _generationState.value = GenerationState.Idle
+        viewModelScope.launch {
+            repository.getSession(sessionId)?.let { s ->
+                _activeAssistantId.value = s.assistantId
+                if (s.projectId != null) _activeProjectId.value = s.projectId
+            }
+        }
     }
 
     fun togglePin(session: SessionEntity) = viewModelScope.launch {
@@ -503,6 +513,10 @@ class GobleViewModel(
         repository.preferencesRepository.setSoundEffectsEnabled(enabled)
     }
 
+    fun setLiquidGlassEnabled(enabled: Boolean) = viewModelScope.launch {
+        repository.preferencesRepository.setLiquidGlassEnabled(enabled)
+    }
+
     fun setThemeMode(mode: ThemeMode) = viewModelScope.launch {
         repository.setThemeMode(mode)
     }
@@ -584,6 +598,7 @@ class GobleViewModel(
     // Send & SSE Stream
     fun sendPrompt(
         overrideText: String? = null,
+        targetAssistantId: Long? = null,
         onSessionReady: ((Long) -> Unit)? = null,
         onVoiceReply: ((String) -> Unit)? = null,
         onVoiceSentence: ((text: String, isFirst: Boolean, isFinal: Boolean) -> Unit)? = null,
@@ -600,6 +615,15 @@ class GobleViewModel(
         }
         _pendingAttachment.value = null
 
+        val routedAssistantId = targetAssistantId ?: _activeAssistantId.value
+        if (targetAssistantId != null) {
+            _activeAssistantId.value = targetAssistantId
+            val targetName = assistants.value.firstOrNull { it.id == targetAssistantId }?.name
+            if (!targetName.isNullOrBlank()) {
+                _snackbar.value = "تم إرسال الرسالة إلى $targetName"
+            }
+        }
+
         streamJob?.cancel()
         streamJob = viewModelScope.launch {
             val userContent = buildString {
@@ -614,16 +638,27 @@ class GobleViewModel(
             val sessionId = if (isTemp) {
                 -1L
             } else {
-                val existing = _activeSessionId.value
-                if (existing != null) existing
-                else {
-                    val title = (text.ifBlank { attachment?.fileName ?: "محادثة جديدة" }).take(42)
-                    val newId = repository.createSession(title, _activeProjectId.value, _activeAssistantId.value)
+                val existingId = _activeSessionId.value
+                val existingSession = existingId?.let { repository.getSession(it) }
+                // If user held Send to route to a DIFFERENT assistant, start a clean session for that assistant
+                if (existingSession != null && (targetAssistantId == null || existingSession.assistantId == targetAssistantId)) {
+                    existingSession.id
+                } else {
+                    val titlePrefix = if (routedAssistantId != null) {
+                        val aName = assistants.value.firstOrNull { it.id == routedAssistantId }?.name
+                        if (!aName.isNullOrBlank()) "$aName: " else ""
+                    } else ""
+                    val title = (titlePrefix + text.ifBlank { attachment?.fileName ?: "محادثة جديدة" }).take(48)
+                    val newId = repository.createSession(title, _activeProjectId.value, routedAssistantId)
                     _activeSessionId.value = newId
                     newId
                 }
             }
             onSessionReady?.invoke(sessionId)
+
+            if (routedAssistantId != null && !isTemp && text.isNotBlank()) {
+                repository.autoRememberForAssistant(routedAssistantId, text)
+            }
 
             if (isTemp) {
                 _temporaryMessages.value = _temporaryMessages.value + MessageEntity(
@@ -728,12 +763,15 @@ class GobleViewModel(
         _generationState.value = GenerationState.Connecting
         val prefs = preferences.value
         val projectInst = _activeProjectId.value?.let { pid -> projects.value.firstOrNull { it.id == pid }?.instructions }
-        val assistantInst = _activeAssistantId.value?.let { aid -> assistants.value.firstOrNull { it.id == aid }?.instructions }
+        val activeAssistant = _activeAssistantId.value?.let { aid ->
+            assistants.value.firstOrNull { it.id == aid } ?: repository.getAssistantById(aid)
+        }
         val sysInst = repository.buildSystemInstruction(
             baseStyle = prefs.responseStyle,
             memoryEnabled = prefs.memoryEnabled,
             projectInstructions = projectInst,
-            assistantInstructions = assistantInst,
+            assistantInstructions = activeAssistant?.instructions,
+            assistant = activeAssistant,
         )
 
         val accumulated = StringBuilder()
@@ -940,13 +978,66 @@ class GobleViewModel(
         repository.deleteProject(project)
     }
 
-    fun addAssistant(name: String, iconKey: String, instructions: String) = viewModelScope.launch {
-        if (name.isNotBlank()) repository.saveAssistant(name, iconKey, instructions)
+    fun addAssistant(
+        name: String,
+        iconKey: String,
+        instructions: String,
+        avatarPath: String? = null,
+    ) = viewModelScope.launch {
+        if (assistants.value.size >= com.example.ui.components.MAX_CUSTOM_ASSISTANTS) {
+            _snackbar.value = "يمكنك إنشاء 3 مساعدين كحد أقصى"
+            return@launch
+        }
+        if (name.isNotBlank()) {
+            repository.saveAssistant(name, iconKey, instructions, avatarPath)
+            _snackbar.value = "تم إنشاء المساعد «${name.trim()}»"
+        }
+    }
+
+    fun updateAssistant(
+        assistant: AssistantEntity,
+        name: String,
+        iconKey: String,
+        instructions: String,
+        avatarPath: String?,
+    ) = viewModelScope.launch {
+        if (name.isNotBlank()) {
+            repository.updateAssistant(
+                assistant.copy(
+                    name = name.trim(),
+                    iconKey = iconKey,
+                    instructions = instructions.trim(),
+                    avatarPath = avatarPath,
+                )
+            )
+            _snackbar.value = "تم تحديث المساعد «${name.trim()}»"
+        }
     }
 
     fun deleteAssistant(assistant: AssistantEntity) = viewModelScope.launch {
         if (_activeAssistantId.value == assistant.id) _activeAssistantId.value = null
         repository.deleteAssistant(assistant)
+        _snackbar.value = "تم حذف المساعد «${assistant.name}»"
+    }
+
+    fun addAssistantMemory(assistantId: Long, content: String) = viewModelScope.launch {
+        if (content.isNotBlank()) {
+            repository.addAssistantMemory(assistantId, content)
+            _snackbar.value = "تمت الإضافة لذاكرة المساعد"
+        }
+    }
+
+    fun updateAssistantMemory(memory: AssistantMemoryEntity, newContent: String) = viewModelScope.launch {
+        if (newContent.isNotBlank()) repository.updateAssistantMemory(memory, newContent)
+    }
+
+    fun deleteAssistantMemory(memory: AssistantMemoryEntity) = viewModelScope.launch {
+        repository.deleteAssistantMemory(memory)
+    }
+
+    fun clearAssistantMemories(assistantId: Long) = viewModelScope.launch {
+        repository.clearAssistantMemories(assistantId)
+        _snackbar.value = "تم مسح ذاكرة المساعد"
     }
 
     fun addMemory(content: String) = viewModelScope.launch {

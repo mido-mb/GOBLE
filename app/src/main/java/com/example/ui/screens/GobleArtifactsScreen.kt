@@ -1,7 +1,5 @@
 package com.example.ui.screens
 
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.TextButton
 import com.example.extra.BuiltApkSection
 import com.example.extra.ConvertToApkDialog
 import androidx.compose.foundation.combinedClickable
@@ -23,7 +21,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,6 +32,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -44,9 +42,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Undo
-import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.Android
 import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Html
@@ -55,6 +52,7 @@ import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -67,6 +65,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -75,6 +74,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
@@ -86,12 +86,14 @@ import com.example.R
 import com.example.data.local.ArtifactEntity
 import com.example.domain.model.ArtifactKind
 import com.example.ui.components.GobleMarkdownText
+import com.example.ui.theme.GobleFeedbackEvent
 import com.example.ui.theme.GobleMotion
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalGobleColors
 import com.example.ui.theme.LocalGobleMotion
 import com.example.ui.theme.gobleFloating
 import com.example.ui.theme.goblePressScale
+import com.example.ui.theme.rememberGobleFeedback
 
 @OptIn(ExperimentalSharedTransitionApi::class, ExperimentalFoundationApi::class)
 @Composable
@@ -107,7 +109,11 @@ fun GobleArtifactsScreen(
         artifacts.groupBy { it.groupId }.mapValues { (_, list) -> list.sortedByDescending { it.version } }
     }
     var selectedGroupId by remember { mutableStateOf<String?>(null) }
+    var longPressedHtml by remember { mutableStateOf<ArtifactEntity?>(null) }
+    var convertTarget by remember { mutableStateOf<ArtifactEntity?>(null) }
+    var apkRefreshKey by remember { mutableIntStateOf(0) }
     val motion = LocalGobleMotion.current
+    val feedback = rememberGobleFeedback()
 
     SharedTransitionLayout(modifier = modifier.fillMaxSize()) {
         AnimatedContent(
@@ -126,6 +132,7 @@ fun GobleArtifactsScreen(
                     onSaveNewVersion = onSaveNewVersion,
                     onDownload = onDownloadArtifact,
                     onCopied = onCopied,
+                    onApkSaved = { apkRefreshKey++ },
                     modifier = Modifier.sharedBounds(
                         sharedContentState = rememberSharedContentState(key = "artifact_$targetGid"),
                         animatedVisibilityScope = this@AnimatedContent,
@@ -205,13 +212,14 @@ fun GobleArtifactsScreen(
                         }
                     }
 
-                    item { BuiltApkSection() }
+                    item { BuiltApkSection(refreshKey = apkRefreshKey) }
             if (filteredEntries.isEmpty()) {
                         item {
                             Surface(
                                 shape = RoundedCornerShape(22.dp),
                                 color = tokens.surface,
-                                border = BorderStroke(1.dp, tokens.border),
+                                border = BorderStroke(1.dp, tokens.glassBorderBrush()),
+                                shadowElevation = if (tokens.liquidGlass) 6.dp else 0.dp,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .widthIn(max = 720.dp),
@@ -265,7 +273,8 @@ fun GobleArtifactsScreen(
                                     Surface(
                                         shape = RoundedCornerShape(18.dp),
                                         color = tokens.surface,
-                                        border = BorderStroke(1.dp, tokens.border),
+                                        border = BorderStroke(1.dp, tokens.glassBorderBrush()),
+                                        shadowElevation = if (tokens.liquidGlass) 5.dp else 0.dp,
                                         modifier = Modifier
                                             .weight(1f)
                                             .sharedBounds(
@@ -274,6 +283,21 @@ fun GobleArtifactsScreen(
                                             )
                                             .goblePressScale()
                                             .clip(RoundedCornerShape(18.dp))
+                                            .combinedClickable(
+                                                onClick = {
+                                                    feedback.perform(GobleFeedbackEvent.TAP)
+                                                    selectedGroupId = gid
+                                                },
+                                                onLongClick = {
+                                                    feedback.perform(GobleFeedbackEvent.TAP)
+                                                    if (kind == ArtifactKind.HTML) {
+                                                        longPressedHtml = latest
+                                                    } else {
+                                                        selectedGroupId = gid
+                                                    }
+                                                },
+                                            )
+                                            .testTag("artifact_card_$gid"),
                                     ) {
                                         Column {
                                             // Studio window top strip
@@ -368,6 +392,89 @@ fun GobleArtifactsScreen(
             }
         }
     }
+
+    longPressedHtml?.let { htmlItem ->
+        val tokens = LocalGobleColors.current
+        AlertDialog(
+            onDismissRequest = { longPressedHtml = null },
+            containerColor = if (tokens.liquidGlass) tokens.surface.copy(alpha = 0.92f) else tokens.surface,
+            shape = RoundedCornerShape(24.dp),
+            icon = {
+                Box(
+                    modifier = Modifier
+                        .size(46.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(tokens.accentSoft),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Rounded.Html, null, tint = tokens.accent, modifier = Modifier.size(26.dp))
+                }
+            },
+            title = {
+                Text(
+                    text = htmlItem.title.ifBlank { "ملف HTML" },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    fontWeight = FontWeight.Bold,
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "اختر إجراءً لملف HTML:",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = tokens.textSecondary,
+                    )
+                    FilledTonalButton(
+                        onClick = {
+                            val targetId = htmlItem.groupId
+                            longPressedHtml = null
+                            selectedGroupId = targetId
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp)
+                            .testTag("html_longpress_preview_button"),
+                    ) {
+                        Icon(Icons.Rounded.Visibility, null, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("معاينة", fontWeight = FontWeight.SemiBold)
+                    }
+                    Button(
+                        onClick = {
+                            longPressedHtml = null
+                            convertTarget = htmlItem
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp)
+                            .testTag("html_longpress_convert_apk_button"),
+                    ) {
+                        Icon(Icons.Rounded.Android, null, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("تحويل إلى APK", fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = { longPressedHtml = null }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
+    }
+
+    convertTarget?.let { target ->
+        ConvertToApkDialog(
+            name = target.title,
+            html = target.content,
+            onDismiss = { convertTarget = null },
+            onApkSaved = { apkRefreshKey++ },
+        )
+    }
 }
 
 @Composable
@@ -377,6 +484,7 @@ private fun ArtifactCanvasEditor(
     onSaveNewVersion: (ArtifactEntity, String) -> Unit,
     onDownload: (ArtifactEntity) -> Unit,
     onCopied: (String) -> Unit,
+    onApkSaved: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val latest = versions.first()
@@ -439,6 +547,18 @@ private fun ArtifactCanvasEditor(
                 leadingIcon = { Icon(Icons.Rounded.Edit, null, Modifier.size(16.dp)) },
             )
             Spacer(modifier = Modifier.weight(1f))
+            if (activeVersion.kind == ArtifactKind.HTML.id) {
+                FilledTonalButton(
+                    onClick = { showConvert = true },
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                    modifier = Modifier.padding(end = 8.dp),
+                ) {
+                    Icon(Icons.Rounded.Android, null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("تحويل إلى APK", maxLines = 1)
+                }
+            }
             if (!previewMode && editorValue.selection.length > 0) {
                 OutlinedButton(onClick = {
                     replacementText = editorValue.text.substring(editorValue.selection.min, editorValue.selection.max)
@@ -532,6 +652,15 @@ private fun ArtifactCanvasEditor(
             Spacer(modifier = Modifier.size(6.dp))
             Text("حفظ كإصدار جديد")
         }
+    }
+
+    if (showConvert) {
+        ConvertToApkDialog(
+            name = activeVersion.title,
+            html = editorValue.text,
+            onDismiss = { showConvert = false },
+            onApkSaved = onApkSaved,
+        )
     }
 
     if (showReplaceDialog) {

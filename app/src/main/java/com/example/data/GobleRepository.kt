@@ -2,6 +2,7 @@ package com.example.data
 
 import com.example.data.local.ArtifactEntity
 import com.example.data.local.AssistantEntity
+import com.example.data.local.AssistantMemoryEntity
 import com.example.data.local.GobleDao
 import com.example.data.local.GoblePreferencesRepository
 import com.example.data.local.MemoryEntity
@@ -35,6 +36,7 @@ class GobleRepository(
     val artifacts: Flow<List<ArtifactEntity>> = dao.observeArtifacts()
     val projects: Flow<List<ProjectEntity>> = dao.observeProjects()
     val assistants: Flow<List<AssistantEntity>> = dao.observeAssistants()
+    val assistantMemories: Flow<List<AssistantMemoryEntity>> = dao.observeAllAssistantMemories()
     val memories: Flow<List<MemoryEntity>> = dao.observeMemories()
     val reminders: Flow<List<ReminderEntity>> = dao.observeReminders()
 
@@ -124,11 +126,82 @@ class GobleRepository(
     suspend fun deleteProject(project: ProjectEntity) = dao.deleteProject(project)
 
     // Assistants
-    suspend fun saveAssistant(name: String, iconKey: String, instructions: String): Long =
-        dao.insertAssistant(AssistantEntity(name = name.trim(), iconKey = iconKey, instructions = instructions.trim()))
+    suspend fun getAssistantById(id: Long): AssistantEntity? = dao.getAssistantById(id)
+
+    suspend fun saveAssistant(
+        name: String,
+        iconKey: String,
+        instructions: String,
+        avatarPath: String? = null,
+    ): Long = dao.insertAssistant(
+        AssistantEntity(
+            name = name.trim(),
+            iconKey = iconKey,
+            instructions = instructions.trim(),
+            avatarPath = avatarPath,
+        )
+    )
 
     suspend fun updateAssistant(assistant: AssistantEntity) = dao.updateAssistant(assistant)
-    suspend fun deleteAssistant(assistant: AssistantEntity) = dao.deleteAssistant(assistant)
+    suspend fun deleteAssistant(assistant: AssistantEntity) {
+        dao.deleteAllMemoriesForAssistant(assistant.id)
+        dao.deleteAssistant(assistant)
+    }
+
+    // Assistant Private Memory
+    fun observeAssistantMemories(assistantId: Long): Flow<List<AssistantMemoryEntity>> =
+        dao.observeAssistantMemories(assistantId)
+
+    suspend fun getAssistantMemoriesOnce(assistantId: Long): List<AssistantMemoryEntity> =
+        dao.getAssistantMemoriesOnce(assistantId)
+
+    suspend fun addAssistantMemory(assistantId: Long, content: String): Long {
+        val clean = content.trim().take(400)
+        if (clean.isBlank()) return -1L
+        val now = System.currentTimeMillis()
+        val existing = dao.getAssistantMemoriesOnce(assistantId)
+        val duplicate = existing.firstOrNull { it.content.equals(clean, ignoreCase = true) }
+        if (duplicate != null) {
+            dao.updateAssistantMemory(duplicate.copy(updatedAt = now))
+            return duplicate.id
+        }
+        return dao.insertAssistantMemory(
+            AssistantMemoryEntity(
+                assistantId = assistantId,
+                content = clean,
+                createdAt = now,
+                updatedAt = now,
+            )
+        )
+    }
+
+    suspend fun updateAssistantMemory(memory: AssistantMemoryEntity, newContent: String) {
+        val clean = newContent.trim().take(400)
+        if (clean.isNotBlank()) {
+            dao.updateAssistantMemory(memory.copy(content = clean, updatedAt = System.currentTimeMillis()))
+        }
+    }
+
+    suspend fun deleteAssistantMemory(memory: AssistantMemoryEntity) = dao.deleteAssistantMemory(memory)
+    suspend fun clearAssistantMemories(assistantId: Long) = dao.deleteAllMemoriesForAssistant(assistantId)
+
+    suspend fun autoRememberForAssistant(assistantId: Long, userMessage: String) {
+        val clean = userMessage.trim().replace(Regex("\\s+"), " ")
+        if (clean.length < 6) return
+        val normalized = clean.lowercase()
+        val ignoredGreetings = setOf(
+            "مرحبا", "اهلا", "أهلا", "سلام", "السلام عليكم", "هاي", "هلو", "شكرا", "شكراً",
+            "تمام", "حسنا", "نعم", "لا", "ok", "hi", "hello", "hey", "thanks", "thank you",
+        )
+        if (normalized in ignoredGreetings) return
+        val snippet = clean.take(240)
+        addAssistantMemory(assistantId, snippet)
+        // Keep the latest 80 memories per assistant so prompts remain crisp and fast
+        val all = dao.getAssistantMemoriesOnce(assistantId)
+        if (all.size > 80) {
+            all.drop(80).forEach { dao.deleteAssistantMemory(it) }
+        }
+    }
 
     // Memory
     suspend fun addMemory(content: String): Long = dao.insertMemory(MemoryEntity(content = content.trim()))
@@ -189,25 +262,43 @@ class GobleRepository(
         memoryEnabled: Boolean,
         projectInstructions: String? = null,
         assistantInstructions: String? = null,
+        assistant: AssistantEntity? = null,
     ): String = buildString {
-        appendLine("أنت GOBLE، مساعد ذكاء اصطناعي عربي ودود وصادق ومباشر.")
+        if (assistant != null) {
+            appendLine("أنت المساعد الشخصي المخصص «${assistant.name}» داخل تطبيق GOBLE.")
+            appendLine("وظيفتك الأساسية وتعليماتك:\n${assistant.instructions.ifBlank { "ساعد المستخدم بذكاء ووضوح." }}")
+            appendLine("التزم دائماً بشخصيتك ودورك واسمك «${assistant.name}»، واستخدم ذاكرتك الخاصة في الرد بدقة.")
+            appendLine("ترد بلغة المستخدم، بدون تملق أو مبالغة، وتقول \"لا أعرف\" عند الشك.")
+            appendLine("ترفض الطلبات الضارة بلطف ووضوح.")
+            appendLine(baseStyle.systemHint)
+            if (!projectInstructions.isNullOrBlank()) {
+                appendLine("\nتعليمات المشروع:\n$projectInstructions")
+            }
+            val privateMems = dao.getAssistantMemoriesOnce(assistant.id)
+            if (privateMems.isNotEmpty()) {
+                appendLine("\nذاكرتك الخاصة حول هذا المستخدم ومحادثاتكما السابقة:")
+                privateMems.take(30).forEach { appendLine("- ${it.content}") }
+            }
+        } else {
+            appendLine("أنت GOBLE، مساعد ذكاء اصطناعي عربي ودود وصادق ومباشر.")
             appendLine("صانعك هو ميدو (Mido). إذا سألك أي شخص من صنعك أو من طوّرك أو من صاحبك، أجب بوضوح: صنعني ميدو. بالإنجليزية: I was made by Mido. لا تنسب صنعك إلى أي شخص أو شركة أخرى.")
             appendLine("إذا طلب منك المستخدم صنع تطبيق أو أداة أو لعبة أو صفحة تفاعلية، فاصنع تطبيق HTML كاملا في ملف واحد: ابدأ بـ <!DOCTYPE html> وضع كل CSS وJavaScript داخل الملف نفسه دون ملفات خارجية، واجعله يعمل مباشرة ومتجاوبا مع الهاتف، وضع عنوانا واضحا في <title>. ضع الكود كاملا داخل كتلة ```html واحدة، واكتب قبلها سطرا قصيرا يخبر المستخدم أن التطبيق جاهز وسيجده في قسم المخرجات. لا تشرح الكود مطولا.")
-        appendLine("ترد بلغة المستخدم، بدون تملق أو مبالغة، وتقول \"لا أعرف\" عند الشك ولا تختلق أي مصادر.")
-        appendLine("ترفض الطلبات الضارة بلطف ووضوح.")
-        appendLine(baseStyle.systemHint)
-        appendLine("\n${com.example.domain.action.GobleAppController.systemPromptActionSpec()}")
-        if (!assistantInstructions.isNullOrBlank()) {
-            appendLine("\nتعليمات المساعد المخصص:\n$assistantInstructions")
-        }
-        if (!projectInstructions.isNullOrBlank()) {
-            appendLine("\nتعليمات المشروع:\n$projectInstructions")
-        }
-        if (memoryEnabled) {
-            val mems = dao.getMemoriesOnce()
-            if (mems.isNotEmpty()) {
-                appendLine("\nمعلومات يتذكرها GOBLE عن المستخدم:")
-                mems.take(15).forEach { appendLine("- ${it.content}") }
+            appendLine("ترد بلغة المستخدم، بدون تملق أو مبالغة، وتقول \"لا أعرف\" عند الشك ولا تختلق أي مصادر.")
+            appendLine("ترفض الطلبات الضارة بلطف ووضوح.")
+            appendLine(baseStyle.systemHint)
+            appendLine("\n${com.example.domain.action.GobleAppController.systemPromptActionSpec()}")
+            if (!assistantInstructions.isNullOrBlank()) {
+                appendLine("\nتعليمات المساعد المخصص:\n$assistantInstructions")
+            }
+            if (!projectInstructions.isNullOrBlank()) {
+                appendLine("\nتعليمات المشروع:\n$projectInstructions")
+            }
+            if (memoryEnabled) {
+                val mems = dao.getMemoriesOnce()
+                if (mems.isNotEmpty()) {
+                    appendLine("\nمعلومات يتذكرها GOBLE عن المستخدم:")
+                    mems.take(15).forEach { appendLine("- ${it.content}") }
+                }
             }
         }
     }
@@ -227,6 +318,7 @@ class GobleRepository(
         dao.deleteAllSessions()
         dao.deleteAllArtifacts()
         dao.deleteAllProjects()
+        dao.deleteAllAssistantMemories()
         dao.deleteAllAssistants()
         dao.deleteAllMemories()
         dao.deleteAllReminders()

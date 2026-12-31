@@ -122,6 +122,7 @@
     <string name="attach_too_large">حجم الملف يتجاوز الحد المسموح (4 ميغابايت)</string>
     <string name="attach_load_error">تعذر قراءة المرفق</string>
     <string name="voice_dictate">إملاء صوتي</string>
+    <string name="voice_live_mode">وضع التحدث الصوتي</string>
     <string name="voice_listening">أستمع إليك…</string>
     <string name="voice_permission_needed">يلزم إذن الميكروفون لاستخدام الصوت</string>
 

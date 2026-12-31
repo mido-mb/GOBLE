@@ -104,6 +104,7 @@ class MainActivity : ComponentActivity() {
                     motionMode = prefs.motionMode,
                     ambientEffectsEnabled = prefs.ambientEffectsEnabled,
                     soundEffectsEnabled = prefs.soundEffectsEnabled,
+                    liquidGlassEnabled = prefs.liquidGlassEnabled,
                 ) {
                     val tokens = LocalGobleColors.current
                     val needsLock = prefs.biometricEnabled && !unlocked && BiometricLockHelper.isBiometricAvailable(this)

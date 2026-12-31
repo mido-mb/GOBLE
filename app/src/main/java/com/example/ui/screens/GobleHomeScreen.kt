@@ -30,6 +30,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.example.R
+import com.example.data.local.AssistantEntity
 import com.example.domain.model.GoblePreferences
 import com.example.domain.model.PendingAttachment
 import com.example.ui.components.GobleComposerBar
@@ -57,7 +58,11 @@ fun GobleHomeScreen(
     onPickFile: () -> Unit,
     onRemoveAttachment: () -> Unit,
     onToggleVoice: () -> Unit,
+    onOpenLiveVoice: () -> Unit = {},
     onSend: () -> Unit,
+    assistants: List<AssistantEntity> = emptyList(),
+    activeAssistantId: Long? = null,
+    onSendToAssistant: (Long) -> Unit = { onSend() },
     modifier: Modifier = Modifier,
 ) {
     val tokens = LocalGobleColors.current
@@ -207,8 +212,12 @@ fun GobleHomeScreen(
                 onPickFile = onPickFile,
                 onRemoveAttachment = onRemoveAttachment,
                 onToggleVoice = onToggleVoice,
+                onOpenLiveVoice = onOpenLiveVoice,
                 onSend = onSend,
                 onStop = {},
+                assistants = assistants,
+                activeAssistantId = activeAssistantId,
+                onSendToAssistant = onSendToAssistant,
             )
         }
     }

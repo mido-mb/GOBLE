@@ -78,11 +78,22 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.ui.platform.testTag
 import com.example.data.local.AssistantEntity
+import com.example.data.local.AssistantMemoryEntity
 import com.example.data.local.MemoryEntity
 import com.example.data.local.MessageEntity
 import com.example.data.local.ProjectEntity
 import com.example.data.util.ExportHelper
+import com.example.ui.components.AssistantAvatar
+import com.example.ui.components.AssistantAvatarContent
+import com.example.ui.components.AssistantAvatarStorage
+import com.example.ui.components.MAX_CUSTOM_ASSISTANTS
+import com.example.ui.components.assistantIconFor
 import com.example.ui.theme.GobleFeedbackEvent
 import com.example.ui.theme.LocalGobleColors
 import com.example.ui.theme.gobleEnter
@@ -342,32 +353,37 @@ fun GobleProjectsScreen(
 }
 
 // ---------------------------------------------------------------------------
-// 2. ASSISTANTS — 2-Column Persona Studio Cards with Halo Circular Avatars
+// 2. ASSISTANTS — Up to 3 Custom Personas with Photos, Roles & Private Memory
 // ---------------------------------------------------------------------------
-private fun assistantIconFor(key: String): ImageVector = when (key) {
-    "code" -> Icons.Rounded.Code
-    "write" -> Icons.Rounded.Edit
-    "art" -> Icons.Rounded.Brush
-    "data" -> Icons.Rounded.Insights
-    "spark" -> Icons.Rounded.AutoAwesome
-    else -> Icons.Rounded.SmartToy
-}
-
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun GobleAssistantsScreen(
     assistants: List<AssistantEntity>,
+    assistantMemories: List<AssistantMemoryEntity> = emptyList(),
     activeAssistantId: Long?,
     onSelectAssistant: (Long?) -> Unit,
-    onAddAssistant: (String, String, String) -> Unit,
+    onAddAssistant: (name: String, iconKey: String, instructions: String, avatarPath: String?) -> Unit,
+    onUpdateAssistant: (assistant: AssistantEntity, name: String, iconKey: String, instructions: String, avatarPath: String?) -> Unit = { _, _, _, _, _ -> },
     onDeleteAssistant: (AssistantEntity) -> Unit,
+    onAddAssistantMemory: (assistantId: Long, content: String) -> Unit = { _, _ -> },
+    onUpdateAssistantMemory: (AssistantMemoryEntity, String) -> Unit = { _, _ -> },
+    onDeleteAssistantMemory: (AssistantMemoryEntity) -> Unit = {},
+    onClearAssistantMemories: (assistantId: Long) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val tokens = LocalGobleColors.current
     val feedback = rememberGobleFeedback()
-    var showCreate by remember { mutableStateOf(false) }
-    var name by remember { mutableStateOf("") }
-    var instructions by remember { mutableStateOf("") }
-    var iconKey by remember { mutableStateOf("spark") }
+    val context = LocalContext.current
+    val canCreateMore = assistants.size < MAX_CUSTOM_ASSISTANTS
+
+    var showEditorDialog by remember { mutableStateOf(false) }
+    var editingAssistant by remember { mutableStateOf<AssistantEntity?>(null) }
+    var memoryAssistant by remember { mutableStateOf<AssistantEntity?>(null) }
+    var deletingAssistant by remember { mutableStateOf<AssistantEntity?>(null) }
+
+    val memoryCountMap = remember(assistantMemories) {
+        assistantMemories.groupingBy { it.assistantId }.eachCount()
+    }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -376,37 +392,102 @@ fun GobleAssistantsScreen(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         item {
-            Column(
+            Surface(
+                shape = RoundedCornerShape(if (tokens.liquidGlass) 24.dp else 20.dp),
+                color = tokens.surface,
+                border = BorderStroke(1.dp, tokens.glassBorderBrush()),
+                shadowElevation = if (tokens.liquidGlass) 6.dp else 0.dp,
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 720.dp)
                     .gobleEnter(key = "asst_header"),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(
-                    text = "استوديو المساعدين",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = tokens.textPrimary,
-                )
-                Text(
-                    text = "اختر شخصية مخصصة بأسلوب وتعليمات جاهزة",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = tokens.textSecondary,
-                    textAlign = TextAlign.Center,
-                )
-                Button(
-                    onClick = {
-                        feedback.perform(GobleFeedbackEvent.TAP)
-                        showCreate = true
-                    },
-                    shape = RoundedCornerShape(24.dp),
-                    modifier = Modifier.goblePressScale(),
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Icon(Icons.Rounded.Add, null, Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(stringResource(R.string.assistant_new))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "المساعدون",
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = tokens.textPrimary,
+                            )
+                            Text(
+                                text = "أنشئ حتى 3 مساعدين بصورهم ووظائفهم وذاكرتهم الخاصة",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = tokens.textSecondary,
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = if (canCreateMore) tokens.accentSoft else tokens.warning.copy(alpha = 0.16f),
+                        ) {
+                            Text(
+                                text = "${assistants.size} / $MAX_CUSTOM_ASSISTANTS",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = if (canCreateMore) tokens.accent else tokens.warning,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Button(
+                            onClick = {
+                                feedback.perform(GobleFeedbackEvent.TAP)
+                                editingAssistant = null
+                                showEditorDialog = true
+                            },
+                            enabled = canCreateMore,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .goblePressScale()
+                                .testTag("create_assistant_button"),
+                        ) {
+                            Icon(Icons.Rounded.Add, null, Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(if (canCreateMore) "إنشاء مساعد جديد" else "وصلت للحد الأقصى (3)")
+                        }
+                        if (activeAssistantId != null) {
+                            OutlinedButton(
+                                onClick = {
+                                    feedback.perform(GobleFeedbackEvent.TAP)
+                                    onSelectAssistant(null)
+                                },
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.goblePressScale(),
+                            ) {
+                                Text("الرجوع لـ GOBLE")
+                            }
+                        }
+                    }
+
+                    if (assistants.isNotEmpty()) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = tokens.accentSoft.copy(alpha = 0.55f),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = "تلميح: اكتب رسالتك ثم اضغط مطولاً على زر الإرسال لتظهر دوائر مساعديك، واسحب إصبعك نحو المساعد لإرسالها إليه مباشرة.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = tokens.textPrimary,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -415,124 +496,349 @@ fun GobleAssistantsScreen(
             item {
                 DistinctEmptyState(
                     icon = Icons.Rounded.AutoAwesome,
-                    title = "لا يوجد مساعدون مخصصون",
-                    subtitle = "أنشئ مساعداً للبرمجة أو الكتابة أو التلخيص بنبرة تناسبك تماماً.",
+                    title = "لا يوجد مساعدون بعد",
+                    subtitle = "أنشئ حتى 3 مساعدين بصور بروفيل مخصصة ووظائف مختلفة — ولكل واحد ذاكرة خاصة تحفظ كل ما تشاركه معه.",
                 )
             }
         } else {
-            val rows = assistants.chunked(2)
-            items(rows.size) { idx ->
-                val pair = rows[idx]
-                Row(
+            items(assistants, key = { it.id }) { a ->
+                val active = a.id == activeAssistantId
+                val memCount = memoryCountMap[a.id] ?: 0
+                Surface(
+                    shape = RoundedCornerShape(if (tokens.liquidGlass) 24.dp else 20.dp),
+                    color = if (active) tokens.accentSoft.copy(alpha = if (tokens.liquidGlass) 0.78f else 1f) else tokens.surface,
+                    border = BorderStroke(
+                        width = if (active) 1.5.dp else 1.dp,
+                        brush = if (active) androidx.compose.ui.graphics.Brush.linearGradient(listOf(tokens.accent, tokens.accent.copy(alpha = 0.55f))) else tokens.glassBorderBrush(),
+                    ),
+                    shadowElevation = if (tokens.liquidGlass) 6.dp else 0.dp,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .widthIn(max = 720.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        .widthIn(max = 720.dp)
+                        .animateItem()
+                        .goblePressScale()
+                        .clip(RoundedCornerShape(if (tokens.liquidGlass) 24.dp else 20.dp))
+                        .clickable {
+                            feedback.perform(GobleFeedbackEvent.TAP)
+                            onSelectAssistant(if (active) null else a.id)
+                        }
+                        .testTag("assistant_card_${a.id}"),
                 ) {
-                    pair.forEach { a ->
-                        val active = a.id == activeAssistantId
-                        Surface(
-                            shape = RoundedCornerShape(24.dp),
-                            color = if (active) tokens.accentSoft else tokens.surface,
-                            border = BorderStroke(if (active) 1.5.dp else 1.dp, if (active) tokens.accent else tokens.border),
-                            modifier = Modifier
-                                .weight(1f)
-                                .goblePressScale()
-                                .clip(RoundedCornerShape(24.dp))
-                                .clickable {
-                                    feedback.perform(GobleFeedbackEvent.TAP)
-                                    onSelectAssistant(if (active) null else a.id)
-                                },
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
                         ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 14.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                // Delete button corner
-                                Box(modifier = Modifier.fillMaxWidth()) {
-                                    Box(
-                                        contentAlignment = Alignment.Center,
-                                        modifier = Modifier
-                                            .align(Alignment.Center)
-                                            .size(62.dp)
-                                            .border(
-                                                width = if (active) 2.dp else 1.dp,
-                                                color = if (active) tokens.accent else tokens.border,
-                                                shape = CircleShape,
+                            AssistantAvatar(
+                                assistant = a,
+                                size = 62.dp,
+                                borderWidth = if (active) 2.5.dp else 1.5.dp,
+                                isActive = active,
+                            )
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Text(
+                                        text = a.name,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = tokens.textPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false),
+                                    )
+                                    if (active) {
+                                        Surface(
+                                            shape = RoundedCornerShape(999.dp),
+                                            color = tokens.accent,
+                                        ) {
+                                            Text(
+                                                text = "نشط",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = tokens.onAccent,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                                             )
-                                            .padding(5.dp)
-                                            .clip(CircleShape)
-                                            .background(if (active) tokens.accent else tokens.surfaceAlt),
-                                    ) {
-                                        Icon(
-                                            imageVector = assistantIconFor(a.iconKey),
-                                            contentDescription = null,
-                                            tint = if (active) tokens.onAccent else tokens.accent,
-                                            modifier = Modifier.size(26.dp),
-                                        )
-                                    }
-                                    IconButton(
-                                        onClick = { onDeleteAssistant(a) },
-                                        modifier = Modifier.align(Alignment.TopEnd),
-                                    ) {
-                                        Icon(Icons.Rounded.Close, stringResource(R.string.action_delete), Modifier.size(16.dp), tint = tokens.textSecondary)
+                                        }
                                     }
                                 }
-                                Text(
-                                    text = a.name,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = tokens.textPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    textAlign = TextAlign.Center,
-                                )
                                 Text(
                                     text = a.instructions,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = tokens.textSecondary,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
-                                    textAlign = TextAlign.Center,
-                                    modifier = Modifier.heightIn(min = 34.dp),
                                 )
                                 Surface(
-                                    shape = RoundedCornerShape(20.dp),
-                                    color = if (active) tokens.accent else tokens.surfaceAlt,
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = tokens.surfaceAlt,
                                 ) {
-                                    Text(
-                                        text = if (active) "مُفعّل ✓" else "تفعيل",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = if (active) tokens.onAccent else tokens.textPrimary,
-                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp),
-                                    )
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        Icon(Icons.Rounded.Psychology, null, tint = tokens.accent, modifier = Modifier.size(14.dp))
+                                        Text(
+                                            text = if (memCount == 0) "ذاكرة فارغة" else "$memCount عنصر في الذاكرة",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = tokens.textSecondary,
+                                        )
+                                    }
                                 }
                             }
                         }
+
+                        HorizontalDivider(color = tokens.border.copy(alpha = 0.55f))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Button(
+                                onClick = {
+                                    feedback.perform(GobleFeedbackEvent.TAP)
+                                    onSelectAssistant(a.id)
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            ) {
+                                Text(if (active) "مُفعّل" else "مراسلة", maxLines = 1)
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    feedback.perform(GobleFeedbackEvent.TAP)
+                                    memoryAssistant = a
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("assistant_memory_button_${a.id}"),
+                            ) {
+                                Icon(Icons.Rounded.Psychology, null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("الذاكرة ($memCount)", maxLines = 1)
+                            }
+                            Spacer(modifier = Modifier.weight(1f))
+                            IconButton(
+                                onClick = {
+                                    feedback.perform(GobleFeedbackEvent.TAP)
+                                    editingAssistant = a
+                                    showEditorDialog = true
+                                },
+                                modifier = Modifier.testTag("assistant_edit_button_${a.id}"),
+                            ) {
+                                Icon(Icons.Rounded.Edit, "تعديل المساعد", tint = tokens.textSecondary, modifier = Modifier.size(20.dp))
+                            }
+                            IconButton(
+                                onClick = {
+                                    feedback.perform(GobleFeedbackEvent.TAP)
+                                    deletingAssistant = a
+                                },
+                                modifier = Modifier.testTag("assistant_delete_button_${a.id}"),
+                            ) {
+                                Icon(Icons.Rounded.Delete, "حذف المساعد", tint = tokens.error, modifier = Modifier.size(20.dp))
+                            }
+                        }
                     }
-                    if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
                 }
             }
         }
     }
 
-    if (showCreate) {
-        val styles = listOf(
-            "spark" to "ذكي",
-            "code" to "برمجة",
-            "write" to "كتابة",
-            "art" to "إبداع",
-            "data" to "تحليل",
+    if (showEditorDialog) {
+        val target = editingAssistant
+        AssistantEditorDialog(
+            existing = target,
+            onDismiss = {
+                showEditorDialog = false
+                editingAssistant = null
+            },
+            onSave = { name, iconKey, instructions, avatarPath ->
+                if (target == null) {
+                    onAddAssistant(name, iconKey, instructions, avatarPath)
+                } else {
+                    if (target.avatarPath != avatarPath) {
+                        AssistantAvatarStorage.deleteIfOwned(context, target.avatarPath)
+                    }
+                    onUpdateAssistant(target, name, iconKey, instructions, avatarPath)
+                }
+                showEditorDialog = false
+                editingAssistant = null
+            },
         )
+    }
+
+    memoryAssistant?.let { target ->
+        val itemsForAssistant = remember(assistantMemories, target.id) {
+            assistantMemories.filter { it.assistantId == target.id }
+        }
+        AssistantMemoryDialog(
+            assistant = target,
+            memories = itemsForAssistant,
+            onAdd = { content -> onAddAssistantMemory(target.id, content) },
+            onUpdate = onUpdateAssistantMemory,
+            onDelete = onDeleteAssistantMemory,
+            onClearAll = { onClearAssistantMemories(target.id) },
+            onDismiss = { memoryAssistant = null },
+        )
+    }
+
+    deletingAssistant?.let { target ->
         AlertDialog(
-            onDismissRequest = { showCreate = false },
-            title = { Text(stringResource(R.string.assistant_new)) },
+            onDismissRequest = { deletingAssistant = null },
+            containerColor = if (tokens.liquidGlass) tokens.surface.copy(alpha = 0.94f) else tokens.surface,
+            shape = RoundedCornerShape(24.dp),
+            title = { Text("حذف «${target.name}»؟", fontWeight = FontWeight.Bold) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("سيتم حذف هذا المساعد وجميع عناصر ذاكرته الخاصة نهائياً.", color = tokens.textSecondary)
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        feedback.perform(GobleFeedbackEvent.DELETE)
+                        AssistantAvatarStorage.deleteIfOwned(context, target.avatarPath)
+                        onDeleteAssistant(target)
+                        deletingAssistant = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = tokens.error, contentColor = tokens.background),
+                    shape = RoundedCornerShape(12.dp),
+                ) {
+                    Text("حذف")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deletingAssistant = null }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AssistantEditorDialog(
+    existing: AssistantEntity?,
+    onDismiss: () -> Unit,
+    onSave: (name: String, iconKey: String, instructions: String, avatarPath: String?) -> Unit,
+) {
+    val tokens = LocalGobleColors.current
+    val context = LocalContext.current
+    var name by remember(existing) { mutableStateOf(existing?.name.orEmpty()) }
+    var instructions by remember(existing) { mutableStateOf(existing?.instructions.orEmpty()) }
+    var iconKey by remember(existing) { mutableStateOf(existing?.iconKey ?: "spark") }
+    var avatarPath by remember(existing) { mutableStateOf(existing?.avatarPath) }
+
+    val photoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia(),
+    ) { uri ->
+        if (uri != null) {
+            val savedPath = AssistantAvatarStorage.saveFromUri(context, uri)
+            if (savedPath != null) {
+                avatarPath = savedPath
+            }
+        }
+    }
+
+    val styles = listOf(
+        "spark" to "ذكي",
+        "code" to "برمجة",
+        "write" to "كتابة",
+        "art" to "إبداع",
+        "data" to "تحليل",
+    )
+    val rolePresets = listOf(
+        "مبرمج" to "أنت مهندس برمجيات محترف، تكتب كوداً نظيفاً وتشرح الحلول بخطوات عملية.",
+        "كاتب" to "أنت كاتب ومحرر عربي مبدع، تصوغ النصوص بأسلوب سلس وجذاب وواضح.",
+        "مدرب لغة" to "أنت معلم لغات صبور، تصحح أخطائي بلطف وتعطيني أمثلة وتدريبات يومية.",
+        "مخطط" to "أنت مخطط شخصي منظم، تساعدني في ترتيب يومي وأهدافي بخطوات واضحة.",
+    )
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = if (tokens.liquidGlass) tokens.surface.copy(alpha = 0.94f) else tokens.surface,
+        shape = RoundedCornerShape(24.dp),
+        title = {
+            Text(
+                text = if (existing == null) "إنشاء مساعد جديد" else "تعديل المساعد",
+                fontWeight = FontWeight.Bold,
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                // Avatar picker
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(84.dp)
+                            .clip(CircleShape)
+                            .clickable {
+                                photoPicker.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                                )
+                            }
+                            .testTag("assistant_avatar_picker"),
+                    ) {
+                        AssistantAvatarContent(
+                            name = name,
+                            iconKey = iconKey,
+                            avatarPath = avatarPath,
+                            size = 84.dp,
+                            borderWidth = 2.dp,
+                            borderColor = tokens.accent,
+                            isActive = false,
+                        )
+                        Surface(
+                            shape = CircleShape,
+                            color = tokens.accent,
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .size(28.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Rounded.PhotoCamera,
+                                    contentDescription = "اختيار صورة بروفيل",
+                                    tint = tokens.onAccent,
+                                    modifier = Modifier.size(15.dp),
+                                )
+                            }
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(
+                            onClick = {
+                                photoPicker.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                                )
+                            },
+                        ) {
+                            Text(if (avatarPath == null) "إضافة صورة بروفيل" else "تغيير الصورة")
+                        }
+                        if (avatarPath != null) {
+                            TextButton(onClick = { avatarPath = null }) {
+                                Text("إزالة", color = tokens.error)
+                            }
+                        }
+                    }
+                }
+
+                // Fallback icon selector when no photo is chosen
+                if (avatarPath == null) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceEvenly,
@@ -558,20 +864,245 @@ fun GobleAssistantsScreen(
                             }
                         }
                     }
-                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(stringResource(R.string.assistant_name_hint)) }, singleLine = true)
-                    OutlinedTextField(value = instructions, onValueChange = { instructions = it }, label = { Text(stringResource(R.string.assistant_instructions_hint)) }, maxLines = 4)
                 }
+
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("اسم المساعد") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth().testTag("assistant_name_input"),
+                )
+
+                OutlinedTextField(
+                    value = instructions,
+                    onValueChange = { instructions = it },
+                    label = { Text("وظيفة المساعد وتعليماته") },
+                    placeholder = { Text("مثال: أنت مبرمج Kotlin محترف تساعدني بسرعة...") },
+                    minLines = 2,
+                    maxLines = 4,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth().testTag("assistant_role_input"),
+                )
+
+                if (existing == null && instructions.isBlank()) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        rolePresets.forEach { (label, prompt) ->
+                            FilterChip(
+                                selected = false,
+                                onClick = {
+                                    if (name.isBlank()) name = label
+                                    instructions = prompt
+                                },
+                                label = { Text(label) },
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onSave(name.trim(), iconKey, instructions.trim(), avatarPath) },
+                enabled = name.isNotBlank() && instructions.isNotBlank(),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.testTag("assistant_save_button"),
+            ) {
+                Text(stringResource(R.string.action_save))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        },
+    )
+}
+
+@Composable
+private fun AssistantMemoryDialog(
+    assistant: AssistantEntity,
+    memories: List<AssistantMemoryEntity>,
+    onAdd: (String) -> Unit,
+    onUpdate: (AssistantMemoryEntity, String) -> Unit,
+    onDelete: (AssistantMemoryEntity) -> Unit,
+    onClearAll: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val tokens = LocalGobleColors.current
+    val dateFmt = remember { SimpleDateFormat("d MMM · HH:mm", Locale("ar")) }
+    var newMemoryDraft by remember { mutableStateOf("") }
+    var editingMemory by remember { mutableStateOf<AssistantMemoryEntity?>(null) }
+    var editDraft by remember { mutableStateOf("") }
+    var confirmClear by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = if (tokens.liquidGlass) tokens.surface.copy(alpha = 0.94f) else tokens.surface,
+        shape = RoundedCornerShape(24.dp),
+        title = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                AssistantAvatar(assistant = assistant, size = 38.dp)
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "ذاكرة ${assistant.name}",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = "${memories.size} عنصر محفوظ خاص به فقط",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = tokens.textSecondary,
+                    )
+                }
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    OutlinedTextField(
+                        value = newMemoryDraft,
+                        onValueChange = { newMemoryDraft = it },
+                        placeholder = { Text("أضف معلومة لذاكرته…", maxLines = 1) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.weight(1f),
+                    )
+                    Button(
+                        onClick = {
+                            if (newMemoryDraft.isNotBlank()) {
+                                onAdd(newMemoryDraft.trim())
+                                newMemoryDraft = ""
+                            }
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) {
+                        Text("إضافة")
+                    }
+                }
+
+                if (memories.isEmpty()) {
+                    Text(
+                        text = "لا توجد ذكريات بعد. كل ما ترسله لـ «${assistant.name}» سيُحفظ تلقائياً في ذاكرته الخاصة ويمكنك تعديله أو مسحه هنا.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = tokens.textSecondary,
+                    )
+                } else {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 280.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        items(memories, key = { it.id }) { mem ->
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = tokens.surfaceAlt,
+                                border = BorderStroke(1.dp, tokens.border.copy(alpha = 0.65f)),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(start = 12.dp, end = 2.dp, top = 8.dp, bottom = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        Text(
+                                            text = mem.content,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = tokens.textPrimary,
+                                        )
+                                        Text(
+                                            text = dateFmt.format(Date(mem.updatedAt)),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = tokens.textSecondary,
+                                        )
+                                    }
+                                    IconButton(onClick = {
+                                        editingMemory = mem
+                                        editDraft = mem.content
+                                    }) {
+                                        Icon(Icons.Rounded.Edit, "تعديل", Modifier.size(18.dp), tint = tokens.textSecondary)
+                                    }
+                                    IconButton(onClick = { onDelete(mem) }) {
+                                        Icon(Icons.Rounded.Delete, "حذف", Modifier.size(18.dp), tint = tokens.error)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("إغلاق")
+            }
+        },
+        dismissButton = {
+            if (memories.isNotEmpty()) {
+                TextButton(onClick = { confirmClear = true }) {
+                    Text("مسح الكل", color = tokens.error)
+                }
+            }
+        },
+    )
+
+    editingMemory?.let { mem ->
+        AlertDialog(
+            onDismissRequest = { editingMemory = null },
+            title = { Text("تعديل الذاكرة") },
+            text = {
+                OutlinedTextField(
+                    value = editDraft,
+                    onValueChange = { editDraft = it },
+                    maxLines = 5,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             },
             confirmButton = {
                 TextButton(onClick = {
-                    if (name.isNotBlank() && instructions.isNotBlank()) {
-                        onAddAssistant(name, iconKey, instructions)
-                        name = ""; instructions = ""
-                        showCreate = false
-                    }
+                    if (editDraft.isNotBlank()) onUpdate(mem, editDraft.trim())
+                    editingMemory = null
                 }) { Text(stringResource(R.string.action_save)) }
             },
-            dismissButton = { TextButton(onClick = { showCreate = false }) { Text(stringResource(R.string.action_cancel)) } },
+            dismissButton = {
+                TextButton(onClick = { editingMemory = null }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
+    }
+
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            title = { Text("مسح ذاكرة «${assistant.name}» بالكامل؟") },
+            text = { Text("لا يمكن التراجع عن هذا الإجراء.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    onClearAll()
+                    confirmClear = false
+                }) { Text("مسح الكل", color = tokens.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClear = false }) { Text(stringResource(R.string.action_cancel)) }
+            },
         )
     }
 }

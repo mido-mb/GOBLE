@@ -71,7 +71,28 @@ data class AssistantEntity(
     val name: String,
     val iconKey: String = "spark",
     val instructions: String,
+    val avatarPath: String? = null,
     val createdAt: Long = System.currentTimeMillis(),
+)
+
+@Entity(
+    tableName = "assistant_memories",
+    foreignKeys = [
+        ForeignKey(
+            entity = AssistantEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["assistantId"],
+            onDelete = ForeignKey.CASCADE,
+        )
+    ],
+    indices = [Index("assistantId")],
+)
+data class AssistantMemoryEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val assistantId: Long,
+    val content: String,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis(),
 )
 
 @Entity(tableName = "memories")

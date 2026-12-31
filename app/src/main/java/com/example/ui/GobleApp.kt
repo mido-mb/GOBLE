@@ -120,6 +120,7 @@ import com.example.ui.components.MessageOptionsBottomSheet
 import com.example.ui.components.ModelSelectorBottomSheet
 import com.example.ui.components.ThemeRevealOverlay
 import com.example.ui.components.UpdateAvailableBottomSheet
+import com.example.ui.screens.FullScreenLiveVoiceOverlay
 import com.example.ui.screens.GobleArtifactsScreen
 import com.example.ui.screens.GobleAssistantsScreen
 import com.example.ui.screens.GobleChatScreen
@@ -175,6 +176,7 @@ fun GobleApp(
     val projects by viewModel.projects.collectAsStateWithLifecycle()
     val activeProjectId by viewModel.activeProjectId.collectAsStateWithLifecycle()
     val assistants by viewModel.assistants.collectAsStateWithLifecycle()
+    val assistantMemories by viewModel.assistantMemories.collectAsStateWithLifecycle()
     val activeAssistantId by viewModel.activeAssistantId.collectAsStateWithLifecycle()
     val memories by viewModel.memories.collectAsStateWithLifecycle()
     val savedMessages by viewModel.savedMessages.collectAsStateWithLifecycle()
@@ -830,8 +832,17 @@ fun GobleApp(
                                     onPickFile = { docLauncher.launch(arrayOf("text/*", "application/json", "text/csv", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")) },
                                     onRemoveAttachment = viewModel::clearAttachment,
                                     onToggleVoice = { triggerVoiceDictation(autoSendToChat = false) },
+                                    onOpenLiveVoice = { triggerVoiceDictation(autoSendToChat = true) },
                                     onSend = {
                                         viewModel.sendPrompt(
+                                            onSessionReady = { navController.navigate("chat") { launchSingleTop = true } },
+                                        )
+                                    },
+                                    assistants = assistants,
+                                    activeAssistantId = activeAssistantId,
+                                    onSendToAssistant = { aid ->
+                                        viewModel.sendPrompt(
+                                            targetAssistantId = aid,
                                             onSessionReady = { navController.navigate("chat") { launchSingleTop = true } },
                                         )
                                     },
@@ -862,6 +873,7 @@ fun GobleApp(
                                     onPickFile = { docLauncher.launch(arrayOf("text/*", "application/json", "text/csv", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")) },
                                     onRemoveAttachment = viewModel::clearAttachment,
                                     onToggleVoice = { triggerVoiceDictation(autoSendToChat = false) },
+                                    onOpenLiveVoice = { triggerVoiceDictation(autoSendToChat = true) },
                                     onSend = { viewModel.sendPrompt() },
                                     onStop = viewModel::stopGeneration,
                                     onRetry = viewModel::retryLastPrompt,
@@ -884,6 +896,11 @@ fun GobleApp(
                                         navigateTo("artifacts")
                                     },
                                     onOpenSettings = { navigateTo("settings") },
+                                    assistants = assistants,
+                                    activeAssistantId = activeAssistantId,
+                                    onSendToAssistant = { aid ->
+                                        viewModel.sendPrompt(targetAssistantId = aid)
+                                    },
                                 )
                             }
 
@@ -917,13 +934,26 @@ fun GobleApp(
                             composable("assistants") {
                                 GobleAssistantsScreen(
                                     assistants = assistants,
+                                    assistantMemories = assistantMemories,
                                     activeAssistantId = activeAssistantId,
                                     onSelectAssistant = { aid ->
                                         viewModel.selectAssistantContext(aid)
-                                        viewModel.showMessage(if (aid != null) "تم تفعيل المساعد المخصص" else "تم الرجوع للمساعد العام")
+                                        if (aid != null) {
+                                            viewModel.startNewChat(temporary = false)
+                                            viewModel.selectAssistantContext(aid)
+                                            viewModel.showMessage("تم تفعيل المساعد المخصص")
+                                            navController.navigate("home") { launchSingleTop = true }
+                                        } else {
+                                            viewModel.showMessage("تم الرجوع للمساعد العام")
+                                        }
                                     },
                                     onAddAssistant = viewModel::addAssistant,
+                                    onUpdateAssistant = viewModel::updateAssistant,
                                     onDeleteAssistant = viewModel::deleteAssistant,
+                                    onAddAssistantMemory = viewModel::addAssistantMemory,
+                                    onUpdateAssistantMemory = viewModel::updateAssistantMemory,
+                                    onDeleteAssistantMemory = viewModel::deleteAssistantMemory,
+                                    onClearAssistantMemories = viewModel::clearAssistantMemories,
                                 )
                             }
 
@@ -1027,6 +1057,7 @@ fun GobleApp(
                                     onSetMotionMode = viewModel::setMotionMode,
                                     onSetAmbientEffectsEnabled = viewModel::setAmbientEffectsEnabled,
                                     onSetSoundEffectsEnabled = viewModel::setSoundEffectsEnabled,
+                                    onSetLiquidGlassEnabled = viewModel::setLiquidGlassEnabled,
                                     onSetDemoModeEnabled = viewModel::setDemoModeEnabled,
                                     onSetBiometricEnabled = viewModel::setBiometricEnabled,
                                     onSetMemoryEnabled = viewModel::setMemoryEnabled,
@@ -1158,6 +1189,34 @@ fun GobleApp(
                 }
             },
             dismissButton = { TextButton(onClick = { sessionToDelete = null }) { Text(stringResource(R.string.action_cancel)) } },
+        )
+    }
+
+    if (liveVoiceOverlayOpen) {
+        FullScreenLiveVoiceOverlay(
+            isListening = isListening,
+            isThinking = liveVoiceActive && (generationState is GenerationState.Connecting || generationState is GenerationState.Streaming),
+            isSpeaking = isSpeaking,
+            amplitude = rmsDb,
+            partialTranscript = partialTranscript,
+            liveCaption = (generationState as? GenerationState.Streaming)?.partialText?.removePrefix("[رد تجريبي]")?.trim()
+                ?: liveVoiceCaption,
+            continuousVoice = continuousVoice,
+            onToggleContinuous = { continuousVoice = !continuousVoice },
+            onStart = { triggerVoiceDictation(autoSendToChat = true) },
+            onStopOrInterrupt = {
+                liveVoiceActive = false
+                viewModel.stopGeneration()
+                viewModel.speechManager.stopListening()
+                viewModel.speechManager.stopSpeaking()
+            },
+            onClose = {
+                liveVoiceActive = false
+                viewModel.stopGeneration()
+                viewModel.speechManager.stopListening()
+                viewModel.speechManager.stopSpeaking()
+                liveVoiceOverlayOpen = false
+            },
         )
     }
 

@@ -102,8 +102,36 @@ interface GobleDao {
     @Delete
     suspend fun deleteAssistant(assistant: AssistantEntity)
 
+    @Query("SELECT * FROM assistants WHERE id = :id LIMIT 1")
+    suspend fun getAssistantById(id: Long): AssistantEntity?
+
     @Query("DELETE FROM assistants")
     suspend fun deleteAllAssistants()
+
+    // Assistant Private Memory
+    @Query("SELECT * FROM assistant_memories ORDER BY updatedAt DESC")
+    fun observeAllAssistantMemories(): Flow<List<AssistantMemoryEntity>>
+
+    @Query("SELECT * FROM assistant_memories WHERE assistantId = :assistantId ORDER BY updatedAt DESC")
+    fun observeAssistantMemories(assistantId: Long): Flow<List<AssistantMemoryEntity>>
+
+    @Query("SELECT * FROM assistant_memories WHERE assistantId = :assistantId ORDER BY updatedAt DESC")
+    suspend fun getAssistantMemoriesOnce(assistantId: Long): List<AssistantMemoryEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAssistantMemory(memory: AssistantMemoryEntity): Long
+
+    @Update
+    suspend fun updateAssistantMemory(memory: AssistantMemoryEntity)
+
+    @Delete
+    suspend fun deleteAssistantMemory(memory: AssistantMemoryEntity)
+
+    @Query("DELETE FROM assistant_memories WHERE assistantId = :assistantId")
+    suspend fun deleteAllMemoriesForAssistant(assistantId: Long)
+
+    @Query("DELETE FROM assistant_memories")
+    suspend fun deleteAllAssistantMemories()
 
     // Memory
     @Query("SELECT * FROM memories ORDER BY updatedAt DESC")
