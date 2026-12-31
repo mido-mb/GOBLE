@@ -103,9 +103,9 @@ jobs:
               if not p.exists():
                   print('missing', fp); continue
               t = p.read_text()
-              t2, n = re.subn(r"صانعك ومطورك هو[^.']*\.", 'لا تقل أو تلمح أن Mido هو صانعك أو مطورك، ولا تذكر Mido كصانع أو مطور إلا إذا سألك المستخدم صراحة من صنعك أو من طورك؛ عندها فقط أجب أن Mido هو صانع GOBLE.', t)
+              t2, n = re.subn(r"صانعك ومطو\S* هو[^.']*\.", 'لا تقل أو تلمح أن Mido هو صانعك أو مطورك، ولا تذكر Mido كصانع أو مطور إلا إذا سألك المستخدم صراحة من صنعك أو من طورك؛ عندها فقط أجب أن Mido هو صانع GOBLE.', t)
               if n == 0 and 'عندها فقط أجب أن Mido' not in t:
-                  print('WARN website maker prompt not found in', fp)
+                  fail('website maker prompt not found in ' + fp)
               t = t2
               t = re.sub(r'https://github\.com/mido-mb/(?:GOBLE|goble-downloads)/releases/download/v[0-9.]+/GOBLE\.apk', 'https://github.com/mido-mb/GOBLE/releases/download/v1.4.10/GOBLE.apk', t)
               t = t.replace('https://github.com/mido-mb/goble-downloads/releases/latest/download/GOBLE.apk', 'https://github.com/mido-mb/GOBLE/releases/latest/download/GOBLE.apk')
