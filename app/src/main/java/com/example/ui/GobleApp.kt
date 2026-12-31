@@ -532,7 +532,7 @@ fun GobleApp(
 
     val activeAssistantForLabel = remember(activeAssistantId, assistants) { assistants.firstOrNull { it.id == activeAssistantId } }
     val currentModelLabel = remember(preferences.modelName, activeAssistantForLabel) {
-        activeAssistantForLabel?.let { a -> (if (a.emoji.isNotBlank()) a.emoji + " " else "") + a.name }
+        activeAssistantForLabel?.name
             ?: AVAILABLE_MODEL_OPTIONS.firstOrNull { it.id == preferences.modelName }?.labelAr
             ?: preferences.modelName
     }
@@ -1136,7 +1136,7 @@ fun GobleApp(
         ModelSelectorBottomSheet(
             selectedModelId = preferences.modelName,
             activeAssistantName = activeAssistantForLabel?.name,
-            activeAssistantEmoji = activeAssistantForLabel?.emoji,
+            activeAssistantEmoji = null,
             onSelectModel = { viewModel.selectAssistantContext(null); viewModel.setModelName(it) },
             onDismiss = { showModelSheet = false },
         )
