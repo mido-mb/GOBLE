@@ -19,7 +19,7 @@ jobs:
       - name: Build pending Android conversions
         env:
           CONVERT_KEY: ${{ secrets.CONVERT_KEY }}
-          DOWNLOADS_PAT: ${{ secrets.DOWNLOADS_PAT }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           python3 - <<'PY'
           import json, os, pathlib, re, subprocess, urllib.request, hashlib, shutil, base64, zlib, struct
@@ -69,10 +69,10 @@ jobs:
                   apk = root / 'app/build/outputs/apk/debug/app-debug.apk'
                   asset = f'convert-{jid}.apk'; shutil.copy(apk, asset)
                   env = dict(os.environ); env['GH_TOKEN'] = os.environ.get('DOWNLOADS_PAT', '')
-                  r = subprocess.run(['gh', 'release', 'upload', 'converted', asset, '--repo', 'mido-mb/goble-downloads', '--clobber'], env=env)
+                  r = subprocess.run(['gh', 'release', 'upload', 'converted', asset, '--repo', 'mido-mb/GOBLE', '--clobber'], env=env)
                   if r.returncode != 0:
-                      subprocess.run(['gh', 'release', 'create', 'converted', asset, '--repo', 'mido-mb/goble-downloads', '--title', 'Converted apps', '--notes', 'HTML apps converted by GOBLE'], env=env, check=True)
-                  url = f'https://github.com/mido-mb/goble-downloads/releases/download/converted/{asset}'
+                      subprocess.run(['gh', 'release', 'create', 'converted', asset, '--repo', 'mido-mb/GOBLE', '--title', 'Converted apps', '--notes', 'HTML apps converted by GOBLE'], env=env, check=True)
+                  url = f'https://github.com/mido-mb/GOBLE/releases/download/converted/{asset}'
                   body = json.dumps({'id': jid, 'status': 'done', 'url': url}).encode()
                   req2 = urllib.request.Request('https://goble.mido11mb.workers.dev/v1/convert/done', data=body, headers={'x-convert-key': key, 'content-type': 'application/json'})
                   print(urllib.request.urlopen(req2, timeout=30).read())
@@ -91,7 +91,7 @@ jobs:
       - name: Build pending iOS conversions
         env:
           CONVERT_KEY: ${{ secrets.CONVERT_KEY }}
-          DOWNLOADS_PAT: ${{ secrets.DOWNLOADS_PAT }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           brew install xcodegen >/dev/null 2>&1 || true
           python3 - <<'PY'
@@ -146,10 +146,10 @@ jobs:
                   asset = f'convert-{jid}.ipa'
                   subprocess.run(['zip', '-r', asset, 'Payload'], check=True)
                   env = dict(os.environ); env['GH_TOKEN'] = os.environ.get('DOWNLOADS_PAT', '')
-                  r = subprocess.run(['gh', 'release', 'upload', 'converted', asset, '--repo', 'mido-mb/goble-downloads', '--clobber'], env=env)
+                  r = subprocess.run(['gh', 'release', 'upload', 'converted', asset, '--repo', 'mido-mb/GOBLE', '--clobber'], env=env)
                   if r.returncode != 0:
-                      subprocess.run(['gh', 'release', 'create', 'converted', asset, '--repo', 'mido-mb/goble-downloads', '--title', 'Converted apps', '--notes', 'HTML apps converted by GOBLE'], env=env, check=True)
-                  url = f'https://github.com/mido-mb/goble-downloads/releases/download/converted/{asset}'
+                      subprocess.run(['gh', 'release', 'create', 'converted', asset, '--repo', 'mido-mb/GOBLE', '--title', 'Converted apps', '--notes', 'HTML apps converted by GOBLE'], env=env, check=True)
+                  url = f'https://github.com/mido-mb/GOBLE/releases/download/converted/{asset}'
                   body = json.dumps({'id': jid, 'status': 'done', 'url': url}).encode()
                   req2 = urllib.request.Request('https://goble.mido11mb.workers.dev/v1/convert/done', data=body, headers={'x-convert-key': key, 'content-type': 'application/json'})
                   print(urllib.request.urlopen(req2, timeout=30).read())
