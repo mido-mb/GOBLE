@@ -213,6 +213,7 @@ fun GobleArtifactsScreen(
                     }
 
                     item { BuiltApkSection(refreshKey = apkRefreshKey) }
+            item { BuiltApkSection() }
             if (filteredEntries.isEmpty()) {
                         item {
                             Surface(
@@ -492,6 +493,7 @@ private fun ArtifactCanvasEditor(
     var editorValue by remember(activeVersion.id) { mutableStateOf(TextFieldValue(activeVersion.content)) }
     val undoStack = remember(activeVersion.id) { mutableStateListOf<String>() }
     var previewMode by remember { mutableStateOf(true) }
+    var showConvert by remember { mutableStateOf(false) }
     var showConvert by remember { mutableStateOf(false) }
     var showReplaceDialog by remember { mutableStateOf(false) }
     var replacementText by remember { mutableStateOf("") }
