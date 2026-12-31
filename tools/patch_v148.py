@@ -1,41 +1,51 @@
-# GOBLE v1.4.8 patch v3 (whitespace-flexible anchors + diagnostics)
+# GOBLE v1.4.8 patch v4 (line-based, no flexible regex)
 import os, re, shutil, sys
 missing=[]
 def read(p):
     with open(p,encoding='utf-8') as f: return f.read()
 def write(p,s):
     with open(p,'w',encoding='utf-8') as f: f.write(s)
-def _flex(p,old,new):
-    s=read(p); pat=''
-    for c in old:
-        if c.isspace(): pat+=r'\s*'
-        elif c in '(){}[];,=<>+-*/!?:|&': pat+=r'\s*'+re.escape(c)+r'\s*'
-        else: pat+=re.escape(c)
-    s2,n=re.subn(pat,lambda m:new,s,count=1)
-    if n: write(p,s2); return True
-    return False
+def lines(p): return read(p).splitlines()
+def save(p,ls): write(p,'\n'.join(ls)+'\n')
 def rep(p,old,new,required=True):
-    if not os.path.exists(p):
-        print('NO FILE',p); missing.append(p); return
     s=read(p)
-    if old in s:
-        write(p,s.replace(old,new,1)); print('OK',p,old[:60].replace(chr(10),' '))
-    elif _flex(p,old,new):
-        print('FLEX',p,old[:60].replace(chr(10),' '))
-    elif new in s or not required:
-        print('SKIP',p,old[:60].replace(chr(10),' '))
-    else:
-        print('MISSING',p,repr(old[:120])); missing.append(p+':'+old[:60])
+    if old in s: write(p,s.replace(old,new,1)); print('OK',p,old[:60])
+    elif new in s or not required: print('SKIP',p,old[:60])
+    else: print('MISSING',p,repr(old[:120])); missing.append(p+':'+old[:60])
 def repall(p,old,new):
     if os.path.exists(p):
         s=read(p)
         if old in s: write(p,s.replace(old,new)); print('OKALL',p,old,'->',new)
 def regex(p,pat,repl,required=False,flags=0):
-    if not os.path.exists(p): print('NO FILE',p); return
     s=read(p); s2,n=re.subn(pat,repl,s,flags=flags)
     if n: write(p,s2); print('REGEX',p,pat[:60],n)
     elif required: print('REGEX MISSING',p,pat); missing.append(p+':'+pat[:60])
     else: print('REGEX SKIP',p,pat[:60])
+def replace_line(p,keyword,new,required=True,also=None):
+    ls=lines(p)
+    for i,l in enumerate(ls):
+        if keyword in l and (also is None or also in l):
+            print('LINE',p,i+1,repr(l[:200]))
+            ls[i:i+1]=new.splitlines(); save(p,ls); return True
+    print('LINE MISSING',p,keyword)
+    if required: missing.append(p+':line:'+keyword)
+    return False
+def insert_after(p,keyword,new,required=True,also=None):
+    ls=lines(p)
+    for i,l in enumerate(ls):
+        if keyword in l and (also is None or also in l):
+            ls[i+1:i+1]=new.splitlines(); save(p,ls); print('INSERT',p,i+1,keyword); return True
+    print('INSERT MISSING',p,keyword)
+    if required: missing.append(p+':insert:'+keyword)
+    return False
+def insert_before(p,keyword,new,required=True):
+    ls=lines(p)
+    for i,l in enumerate(ls):
+        if keyword in l:
+            ls[i:i]=new.splitlines(); save(p,ls); print('INSERT-BEFORE',p,i+1,keyword); return True
+    print('INSERT-BEFORE MISSING',p,keyword)
+    if required: missing.append(p+':insert-before:'+keyword)
+    return False
 COMPOSER='app/src/main/java/com/example/ui/components/GobleComposerBar.kt'
 APP='app/src/main/java/com/example/ui/GobleApp.kt'
 SHEETS='app/src/main/java/com/example/ui/components/GobleSheetsAndStates.kt'
@@ -43,14 +53,12 @@ MODELS='app/src/main/java/com/example/domain/model/GobleModels.kt'
 PREFS='app/src/main/java/com/example/data/local/GoblePreferencesRepository.kt'
 WEB='web/index.html'
 BG_URI='android.resource://com.goble.app/raw/default_background'
-# diagnostics: show actual lines for key anchors
-for p,keys in [(COMPOSER,['val chosen','circleX']), (APP,['currentModelLabel','ModelSelectorBottomSheet']), (SHEETS,['fun ModelSelectorBottomSheet','isSelected','اختر النموذج']), (PREFS,['HOME_BG_URI','CHAT_BG']), (WEB,['modelLbl','modelMenu','pickModel','loadBgs','actionBtn.onclick','clearBg','homeUrl','submitInput'])]:
-    if os.path.exists(p):
-        for line in read(p).splitlines():
-            if any(k in line for k in keys): print('DIAG',p,repr(line[:280]))
-# 1 Android fan fix: offset(x,y) is RTL-mirrored, IntOffset lambda is absolute
-rep(COMPOSER,'.offset(x = circleX, y = circleY)', '.offset { IntOffset(circleX.roundToPx(), circleY.roundToPx()) }\n                                            .widthIn(min = 60.dp, max = 60.dp)')
-rep(COMPOSER,'val chosen = if (fanOpen && hoveredIdx >= 0) fanAssistants.getOrNull(hoveredIdx) else null', '''val chosen = if (fanOpen) {
+for p,keys in [(COMPOSER,['val chosen','circleX']),(APP,['currentModelLabel','ModelSelectorBottomSheet']),(SHEETS,['fun ModelSelectorBottomSheet','isSelected']),(PREFS,['HOME_BG_URI','CHAT_BG']),(WEB,['modelLbl','modelMenu','pickModel','loadBgs','actionBtn.onclick','clearBg','homeUrl'])]:
+    for line in lines(p):
+        if any(k in line for k in keys): print('DIAG',p,repr(line[:260]))
+# 1 Android fan fix
+rep(COMPOSER,'.offset(x = circleX, y = circleY)','.offset { IntOffset(circleX.roundToPx(), circleY.roundToPx()) }\n                                            .widthIn(min = 60.dp, max = 60.dp)')
+replace_line(COMPOSER,'val chosen', '''                    val chosen = if (fanOpen) {
                         var best = hoveredIdx
                         var bestDist = Float.MAX_VALUE
                         val releasePos = change?.position
@@ -65,48 +73,60 @@ rep(COMPOSER,'val chosen = if (fanOpen && hoveredIdx >= 0) fanAssistants.getOrNu
                         }
                         if (best >= 0) fanAssistants.getOrNull(best) else null
                     } else null''')
-# 2 Android assistant in models
-regex(APP,r'val currentModelLabel = remember\(preferences\.modelName\) \{.*?\n    \}', '''val activeAssistantForLabel = remember(activeAssistantId, assistants) { assistants.firstOrNull { it.id == activeAssistantId } }
+# 2 Android assistant in models: header label block (3 lines from val currentModelLabel)
+ls=lines(APP)
+for i,l in enumerate(ls):
+    if 'val currentModelLabel' in l:
+        print('LABEL BLOCK',ls[i:i+4])
+        ls[i:i+3]=('''    val activeAssistantForLabel = remember(activeAssistantId, assistants) { assistants.firstOrNull { it.id == activeAssistantId } }
     val currentModelLabel = remember(preferences.modelName, activeAssistantForLabel) {
         activeAssistantForLabel?.let { a -> (if (a.emoji.isNotBlank()) a.emoji + " " else "") + a.name }
             ?: AVAILABLE_MODEL_OPTIONS.firstOrNull { it.id == preferences.modelName }?.labelAr
             ?: preferences.modelName
-    }''',required=True,flags=re.S)
-rep(APP,'''ModelSelectorBottomSheet(
-            selectedModelId = preferences.modelName,
-            onSelectModel = { viewModel.setModelName(it) },
-            onDismiss = { showModelSheet = false },
-        )''','''ModelSelectorBottomSheet(
+    }''').splitlines()
+        save(APP,ls); break
+else: missing.append('label block')
+# sheet caller: replace lines from ModelSelectorBottomSheet( to its closing )
+ls=lines(APP)
+for i,l in enumerate(ls):
+    if 'ModelSelectorBottomSheet(' in l and 'fun ' not in l:
+        j=i
+        while j<len(ls) and ls[j].strip() not in (')',') ,'):
+            j+=1
+        print('CALLER BLOCK',ls[i:j+1])
+        ls[i:j+1]=('''        ModelSelectorBottomSheet(
             selectedModelId = preferences.modelName,
             activeAssistantName = activeAssistantForLabel?.name,
             activeAssistantEmoji = activeAssistantForLabel?.emoji,
             onSelectModel = { viewModel.selectAssistantContext(null); viewModel.setModelName(it) },
             onDismiss = { showModelSheet = false },
-        )''')
-rep(SHEETS,'''fun ModelSelectorBottomSheet(
-    selectedModelId: String,
-    onSelectModel: (String) -> Unit,
-    onDismiss: () -> Unit,
-) {''','''fun ModelSelectorBottomSheet(
+        )''').splitlines()
+        save(APP,ls); break
+else: missing.append('sheet caller')
+# sheet signature
+ls=lines(SHEETS)
+for i,l in enumerate(ls):
+    if 'fun ModelSelectorBottomSheet' in l:
+        j=i
+        while j<len(ls) and ') {' not in ls[j]: j+=1
+        print('SIG BLOCK',ls[i:j+1])
+        ls[i:j+1]=('''fun ModelSelectorBottomSheet(
     selectedModelId: String,
     onSelectModel: (String) -> Unit,
     onDismiss: () -> Unit,
     activeAssistantName: String? = null,
     activeAssistantEmoji: String? = null,
-) {''')
-rep(SHEETS,'val isSelected = option.id == selectedModelId','val isSelected = activeAssistantName == null && option.id == selectedModelId')
-rep(SHEETS,'''Text(
-                text = "اختر النموذج",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold
-            )
-            Spacer(Modifier.height(4.dp))''','''Text(
-                text = "اختر النموذج",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold
-            )
-            Spacer(Modifier.height(4.dp))
-            if (activeAssistantName != null) {
+) {''').splitlines()
+        save(SHEETS,ls); break
+else: missing.append('sheet sig')
+regex(SHEETS,r'val isSelected = option\.id == selectedModelId','val isSelected = activeAssistantName == null && option.id == selectedModelId',required=True)
+# insert assistant row after the sheet title spacer (first Spacer after title text)
+ls=lines(SHEETS); done=False
+for i,l in enumerate(ls):
+    if 'اختر النموذج' in l:
+        for j in range(i,min(i+8,len(ls))):
+            if 'Spacer' in ls[j]:
+                ls[j+1:j+1]=('''            if (activeAssistantName != null) {
                 Spacer(Modifier.height(8.dp))
                 Surface(shape = RoundedCornerShape(16.dp), color = accentSoft, border = BorderStroke(1.5.dp, accent), modifier = Modifier.fillMaxWidth().clickable { onDismiss() }) {
                     Row(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -121,16 +141,19 @@ rep(SHEETS,'''Text(
                         Text(text = "✓", color = accent, fontWeight = FontWeight.Bold)
                     }
                 }
-            }''')
-# 3 Android gray default + background video default
+            }''').splitlines()
+                save(SHEETS,ls); done=True; break
+        break
+if not done: missing.append('sheet title insert')
+# 3 Android defaults
 rep(MODELS,'accentPreset: String = "orange"','accentPreset: String = "slate"',required=False)
 rep(MODELS,'customAccentHex: String = "#FE6217"','customAccentHex: String = "#475569"',required=False)
 rep(MODELS,'homeBackgroundUri: String = ""','homeBackgroundUri: String = "'+BG_URI+'"',required=False)
 rep(MODELS,'chatBackgroundUri: String = ""','chatBackgroundUri: String = "'+BG_URI+'"',required=False)
 rep(MODELS,'chatBackgroundIsVideo: Boolean = false','chatBackgroundIsVideo: Boolean = true',required=False)
-rep(PREFS,'homeBackgroundUri = prefs[Keys.HOME_BG_URI] ?: ""','homeBackgroundUri = prefs[Keys.HOME_BG_URI] ?: "'+BG_URI+'"')
-rep(PREFS,'chatBackgroundUri = prefs[Keys.CHAT_BG_URI] ?: ""','chatBackgroundUri = prefs[Keys.CHAT_BG_URI] ?: "'+BG_URI+'"')
-rep(PREFS,'chatBackgroundIsVideo = prefs[Keys.CHAT_BG_IS_VIDEO] ?: false','chatBackgroundIsVideo = prefs[Keys.CHAT_BG_IS_VIDEO] ?: true')
+replace_line(PREFS,'HOME_BG_URI','            homeBackgroundUri = prefs[Keys.HOME_BG_URI] ?: "'+BG_URI+'",',also='homeBackgroundUri')
+replace_line(PREFS,'CHAT_BG_URI','            chatBackgroundUri = prefs[Keys.CHAT_BG_URI] ?: "'+BG_URI+'",',also='chatBackgroundUri')
+replace_line(PREFS,'CHAT_BG_IS_VIDEO','            chatBackgroundIsVideo = prefs[Keys.CHAT_BG_IS_VIDEO] ?: true,',also='chatBackgroundIsVideo')
 for root,_d,files in os.walk('app/src/main/java'):
     for fn in files:
         if fn.endswith('.kt'):
@@ -146,15 +169,14 @@ repall(WEB,'--acc-soft:rgba(254,98,23,.15)','--acc-soft:rgba(148,163,184,.15)')
 repall(WEB,'--acc-border:rgba(254,98,23,.38)','--acc-border:rgba(148,163,184,.38)')
 repall(WEB,'#E8762D','#94A3B8')
 repall(WEB,'#2D1803','#0F172A')
-rep(WEB,'#landing{--bg:#1C1B19;--surface:#262422;--surface2:#2E2B28;--border:#3A3733;--text:#F2EFE9;--text2:#B3AEA4;--acc:#94A3B8','#landing{--bg:#17181A;--surface:#222327;--surface2:#2A2B2F;--border:#36373C;--text:#ECEEF1;--text2:#A6A9B0;--acc:#94A3B8',required=False)
-rep(WEB,'return a?a.hex:ACCENTS[0].hex;',"return a?a.hex:(ACCENTS.find(x=>x.id==='slate')||ACCENTS[0]).hex;",required=False)
+regex(WEB,r'#landing\{--bg:#1C1B19;--surface:#262422;--surface2:#2E2B28;--border:#3A3733;--text:#F2EFE9;--text2:#B3AEA4;','#landing{--bg:#17181A;--surface:#222327;--surface2:#2A2B2F;--border:#36373C;--text:#ECEEF1;--text2:#A6A9B0;')
 # 5 Website assistant in models
-rep(WEB,"const m=MODELS.find(x=>x.id===prefs.modelName)||MODELS[0];$('modelLbl').textContent=m.label;","const m=MODELS.find(x=>x.id===prefs.modelName)||MODELS[0];const aa=(store.assistants||[]).find(x=>x.id===prefs.activeAssistantId);$('modelLbl').textContent=aa?((aa.emoji?aa.emoji+' ':'')+aa.name):m.label;")
-rep(WEB,"""window.modelMenu=()=>{const items=MODELS.map(m=>`<button class="menuItem ${prefs.modelName===m.id?'sel':''}" onclick="pickModel('${m.id}')">${m.label}${prefs.modelName===m.id?' ✓':''}</button>`).join('');openMenu(`<div class="menuTitle">النموذج</div>${items}`);};""","""window.modelMenu=()=>{const aa=(store.assistants||[]).find(x=>x.id===prefs.activeAssistantId);const top=aa?`<button class="menuItem sel" onclick="closeMenu()">${esc(aa.emoji||'🤖')} ${esc(aa.name)} ✓<div class="menuSub">مساعد نشط — اختر نموذجاً للرجوع للوضع العادي</div></button>`:'';const items=MODELS.map(m=>`<button class="menuItem ${!aa&&prefs.modelName===m.id?'sel':''}" onclick="pickModel('${m.id}')">${m.label}${!aa&&prefs.modelName===m.id?' ✓':''}</button>`).join('');openMenu(`<div class="menuTitle">النموذج</div>${top}${items}`);};""")
-rep(WEB,"window.pickModel=id=>{prefs.modelName=id;savePrefs();applyPrefs();closeMenu();toast('تم اختيار '+((MODELS.find(m=>m.id===id)||{}).label||id));};","window.pickModel=id=>{const wasAssistant=!!prefs.activeAssistantId;prefs.modelName=id;prefs.activeAssistantId='';savePrefs();applyPrefs();closeMenu();if(curView==='home')renderHome();toast(wasAssistant?'تم الرجوع للوضع العادي':('تم اختيار '+((MODELS.find(m=>m.id===id)||{}).label||id)));};")
-# 6 Website default background video
-rep(WEB,"""async function loadBgs(){for(const view of['home','chat']){const layer=$('appBgLayer'),media=$('appBgMedia');const rec=await bgGet(view);layer.classList.remove('hasMedia');media.innerHTML='';if(!rec)continue;const url=URL.createObjectURL(rec.blob);media.innerHTML=rec.type==='video'?`<video src="${url}" autoplay muted loop playsinline></video>`:`<img src="${url}" alt="">`;layer.classList.add('hasMedia');}}""","""const DEFAULT_BG='default-background.mp4';function bgCleared(view){try{return localStorage.getItem('goble_bg_cleared_'+view)==='1';}catch(e){return false;}}async function loadBgs(){for(const view of['home','chat']){const layer=$('appBgLayer'),media=$('appBgMedia');const rec=await bgGet(view);layer.classList.remove('hasMedia');media.innerHTML='';if(!rec){if(!bgCleared(view)){media.innerHTML=`<video src="${DEFAULT_BG}" autoplay muted loop playsinline></video>`;layer.classList.add('hasMedia');}continue;}const url=URL.createObjectURL(rec.blob);media.innerHTML=rec.type==='video'?`<video src="${url}" autoplay muted loop playsinline></video>`:`<img src="${url}" alt="">`;layer.classList.add('hasMedia');}}""")
-regex(WEB,r"(window\.clearBg=async view=>\{)",r"\1try{localStorage.setItem('goble_bg_cleared_'+view,'1');}catch(e){}")
+regex(WEB,r"\$\('modelLbl'\)\.textContent\s*=\s*m\.label;","const aa=(store.assistants||[]).find(x=>x.id===prefs.activeAssistantId);$('modelLbl').textContent=aa?((aa.emoji?aa.emoji+' ':'')+aa.name):m.label;",required=True)
+replace_line(WEB,'window.modelMenu',"""window.modelMenu=()=>{const aa=(store.assistants||[]).find(x=>x.id===prefs.activeAssistantId);const top=aa?`<button class="menuItem sel" onclick="closeMenu()">${esc(aa.emoji||'🤖')} ${esc(aa.name)} ✓<div class="menuSub">مساعد نشط — اختر نموذجاً للرجوع للوضع العادي</div></button>`:'';const items=MODELS.map(m=>`<button class="menuItem ${!aa&&prefs.modelName===m.id?'sel':''}" onclick="pickModel('${m.id}')">${m.label}${!aa&&prefs.modelName===m.id?' ✓':''}</button>`).join('');openMenu(`<div class="menuTitle">النموذج</div>${top}${items}`);};""")
+replace_line(WEB,'window.pickModel',"window.pickModel=id=>{const wasAssistant=!!prefs.activeAssistantId;prefs.modelName=id;prefs.activeAssistantId='';savePrefs();applyPrefs();closeMenu();if(curView==='home')renderHome();toast(wasAssistant?'تم الرجوع للوضع العادي':('تم اختيار '+((MODELS.find(m=>m.id===id)||{}).label||id)));};")
+# 6 Website default background video: replace loadBgs line, patch clearBg line in place
+replace_line(WEB,'async function loadBgs',"""const DEFAULT_BG='default-background.mp4';function bgCleared(view){try{return localStorage.getItem('goble_bg_cleared_'+view)==='1';}catch(e){return false;}}async function loadBgs(){for(const view of['home','chat']){const layer=$('appBgLayer'),media=$('appBgMedia');const rec=await bgGet(view);layer.classList.remove('hasMedia');media.innerHTML='';if(!rec){if(!bgCleared(view)){media.innerHTML=`<video src="${DEFAULT_BG}" autoplay muted loop playsinline></video>`;layer.classList.add('hasMedia');}continue;}const url=URL.createObjectURL(rec.blob);media.innerHTML=rec.type==='video'?`<video src="${url}" autoplay muted loop playsinline></video>`:`<img src="${url}" alt="">`;layer.classList.add('hasMedia');}}""")
+regex(WEB,r"(window\.clearBg\s*=\s*async\s*view\s*=>\s*\{)",r"\1try{localStorage.setItem('goble_bg_cleared_'+view,'1');}catch(e){}")
 regex(WEB,r"const homeUrl=homeRec\?URL\.createObjectURL\(homeRec\.blob\):'';","const homeUrl=homeRec?URL.createObjectURL(homeRec.blob):(bgCleared('home')?'':DEFAULT_BG);")
 regex(WEB,r"const chatUrl=chatRec\?URL\.createObjectURL\(chatRec\.blob\):'';","const chatUrl=chatRec?URL.createObjectURL(chatRec.blob):(bgCleared('chat')?'':DEFAULT_BG);")
 # 7 Website fan parity
@@ -163,7 +185,7 @@ rep(WEB,'</style>','''#actionBtn{touch-action:none;-webkit-user-select:none;user
 .fanName{margin-top:4px;font-size:11px;font-weight:700;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:999px;padding:2px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .fanHint{position:fixed;transform:translateX(-50%);background:var(--card);border:1px solid var(--line);color:var(--ink);border-radius:999px;padding:6px 14px;font-size:13px;font-weight:700;box-shadow:0 6px 20px rgba(0,0,0,.3);white-space:nowrap}
 </style>''')
-rep(WEB,"actionBtn.onclick=()=>{if(generating)stopGen();else submitInput();};","actionBtn.onclick=()=>{if(window.__fanSuppressClick)return;if(generating)stopGen();else submitInput();};")
+regex(WEB,r"actionBtn\.onclick\s*=\s*\(\)\s*=>\s*\{","actionBtn.onclick=()=>{if(window.__fanSuppressClick)return;",required=True)
 FAN_JS=r'''
 /* Drag-to-assistant fan, same gesture as Android. */
 (function(){
@@ -181,8 +203,8 @@ FAN_JS=r'''
   btn.addEventListener('contextmenu',e=>{if(open||timer)e.preventDefault();});
 })();
 '''
-rep(WEB,'function submitInput(){',FAN_JS+'\nfunction submitInput(){')
-# 8 video placement
+insert_before(WEB,'function submitInput',FAN_JS)
+# 8 video
 SRC='web/b1db6693e556eda0721d04a1a49cb6f40f602e4bf6c600069b9bf8ac0347a1f7.mp4'
 if os.path.exists(SRC):
     shutil.copyfile(SRC,'web/default-background.mp4'); os.remove(SRC); print('VIDEO web')
@@ -197,6 +219,6 @@ for p in ['.github/workflows/build.yml','tools/patch_v142.py','worker/src/index.
 regex('app/build.gradle.kts',r'versionCode\s*=\s*12','versionCode = 13')
 regex('.github/workflows/build.yml',r'versionCode\s*=\s*12','versionCode = 13')
 regex('tools/patch_v142.py',r'versionCode[^\n]{0,40}\b12\b',lambda m:m.group(0).replace('12','13'))
-if os.path.exists(WEB): shutil.copyfile(WEB,'public/index.html'); print('SYNC public')
+shutil.copyfile(WEB,'public/index.html'); print('SYNC public')
 if missing: print('FAILED',missing); sys.exit(1)
 print('patch_v148 done')
