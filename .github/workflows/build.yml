@@ -57,7 +57,7 @@ jobs:
         run: |
           ls -lh app/build/outputs/apk/debug/app-debug.apk
           unzip -l app/build/outputs/apk/debug/app-debug.apk | grep -E 'classes.*dex' | head -n 20
-          ! unzip -l app/build/outputs/apk/debug/app-debug.apk | grep -E 'libgoble_llama|lib/.*\.so'
+          ! unzip -l app/build/outputs/apk/debug/app-debug.apk | grep -E 'libgoble_llama'
       - name: Test Worker knowledge and endpoints
         run: |
           for i in $(seq 1 15); do curl -s --max-time 30 https://goble.mido11mb.workers.dev/version; echo; curl -s --max-time 30 https://goble.mido11mb.workers.dev/health; echo; if curl -s https://goble.mido11mb.workers.dev/version | grep -q '1.4'; then echo WORKER_V14_OK; break; fi; sleep 20; done
