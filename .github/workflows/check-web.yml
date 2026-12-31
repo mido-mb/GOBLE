@@ -5,4 +5,4 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: python3 -c "import re,pathlib,subprocess;h=pathlib.Path('web/index.html').read_text();ss=re.findall(r'<script[^>]*>(.*?)</script>',h,re.S);print('scripts',len(ss));[print(i,len(s),subprocess.run(['node','--check','/dev/stdin'],input=s,capture_output=True,text=True).stderr) for i,s in enumerate(ss)]"
+      - run: python3 -c "import re,pathlib,subprocess;h=pathlib.Path('web/index.html').read_text();ss=re.findall(r'<script[^>]*>(.*?)</script>',h,re.S);print('scripts',len(ss));[print(i,len(s),(pathlib.Path('/tmp/s.js').write_text(s),subprocess.run(['node','--check','/tmp/s.js'],capture_output=True,text=True).stderr)[1]) for i,s in enumerate(ss)]"
