@@ -1677,7 +1677,7 @@ window.pickBg=(which,accept)=>{
   const fp=$('filePick');fp.accept=accept;fp.removeAttribute('capture');
   fp.onchange=async()=>{
     const f=fp.files[0];fp.value='';if(!f)return;
-    (try{localStorage.removeItem('goble_bg_cleared_'+which);}catch(e){},await bgSet(which,)f,f.type.startsWith('video')?'video':'image');
+    try{localStorage.removeItem('goble_bg_cleared_'+which);}catch(e){} await bgSet(which,f,f.type.startsWith('video')?'video':'image');
     toast('تم تعيين الخلفية');await loadBgs();if(curView==='settings')renderSettings($('pageView'));
   };
   fp.click();
