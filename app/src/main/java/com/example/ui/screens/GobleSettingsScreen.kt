@@ -90,7 +90,6 @@ import com.example.domain.model.AccentPreset
 import com.example.domain.model.AppUpdateInfo
 import com.example.domain.model.GoblePreferences
 import com.example.domain.model.MotionMode
-import com.example.domain.model.ResponseStyle
 import com.example.domain.model.ServerStatus
 import com.example.domain.model.ThemeMode
 import com.example.domain.model.UpdateCheckState
@@ -136,7 +135,7 @@ fun GobleSettingsScreen(
     onSetThemeMode: (ThemeMode) -> Unit,
     onSetAccentPreset: (AccentPreset) -> Unit,
     onSetCustomAccentHex: (String) -> Unit,
-    onSetResponseStyle: (ResponseStyle) -> Unit,
+    onSetResponseStyleBarEnabled: (Boolean) -> Unit = {},
     onSetFontScale: (Float) -> Unit,
     onSetMotionMode: (MotionMode) -> Unit,
     onSetAmbientEffectsEnabled: (Boolean) -> Unit,
@@ -629,27 +628,15 @@ fun GobleSettingsScreen(
                     SettingsCategory.AI_MODELS -> {
                         item {
                             SettingsCard(title = "تفضيلات الرد") {
-                                Text(stringResource(R.string.settings_response_style), style = MaterialTheme.typography.labelLarge, color = tokens.textSecondary)
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    listOf(
-                                        ResponseStyle.CONCISE to R.string.style_concise,
-                                        ResponseStyle.BALANCED to R.string.style_balanced,
-                                        ResponseStyle.DETAILED to R.string.style_detailed,
-                                    ).forEach { (style, labelRes) ->
-                                        FilterChip(
-                                            selected = preferences.responseStyle == style,
-                                            onClick = {
-                                                feedback.perform(GobleFeedbackEvent.TAP)
-                                                onSetResponseStyle(style)
-                                            },
-                                            label = { Text(stringResource(labelRes), maxLines = 1) },
-                                            modifier = Modifier.weight(1f).goblePressScale(),
-                                        )
-                                    }
-                                }
+                                SwitchRow(
+                                    title = "شريط أسلوب الرد",
+                                    subtitle = "إظهار زر اختيار قوة الرد قبل بدء المحادثة",
+                                    checked = preferences.responseStyleBarEnabled,
+                                    onCheckedChange = {
+                                        feedback.perform(GobleFeedbackEvent.TAP)
+                                        onSetResponseStyleBarEnabled(it)
+                                    },
+                                )
                                 HorizontalDivider(color = tokens.border)
                                 SwitchRow(
                                     title = stringResource(R.string.tool_web_search),

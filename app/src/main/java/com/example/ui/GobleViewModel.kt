@@ -540,6 +540,10 @@ class GobleViewModel(
         repository.preferencesRepository.setResponseStyle(style)
     }
 
+    fun setResponseStyleBarEnabled(enabled: Boolean) = viewModelScope.launch {
+        repository.preferencesRepository.setResponseStyleBarEnabled(enabled)
+    }
+
     fun setFontScale(scale: Float) = viewModelScope.launch {
         repository.preferencesRepository.setFontScale(scale)
     }

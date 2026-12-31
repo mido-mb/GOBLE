@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -354,13 +355,12 @@ fun ModelSelectorDropdown(
         val dropPx = with(density) { 12.dp.toPx() }
         val rowSlidePx = with(density) { 8.dp.toPx() }
         Surface(
-            shape = RoundedCornerShape(22.dp),
+            shape = RoundedCornerShape(18.dp),
             color = tokens.surface.copy(alpha = (if (tokens.isDark) 0.94f else 0.97f) * p.coerceIn(0f, 1f)),
             border = BorderStroke(1.dp, tokens.border.copy(alpha = 0.85f * p.coerceIn(0f, 1f))),
-            shadowElevation = (18f * p.coerceIn(0f, 1f)).dp,
+            shadowElevation = (16f * p.coerceIn(0f, 1f)).dp,
             modifier = Modifier
-                .widthIn(min = 276.dp, max = 336.dp)
-                .fillMaxWidth(0.88f)
+                .width(228.dp)
                 .graphicsLayer {
                     val clamped = p.coerceIn(0f, 1.06f)
                     alpha = p.coerceIn(0f, 1f)
@@ -373,61 +373,58 @@ fun ModelSelectorDropdown(
                 .testTag("model_selector_dropdown"),
         ) {
             Column(
-                modifier = Modifier.padding(10.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                modifier = Modifier.padding(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Text(
-                    text = "اختر النموذج",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = tokens.accent,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .graphicsLayer { alpha = p.coerceIn(0f, 1f) }
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                )
-
                 if (activeAssistantName != null) {
                     Surface(
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(12.dp),
                         color = tokens.accentSoft,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
+                            .height(48.dp)
+                            .clip(RoundedCornerShape(12.dp))
                             .clickable(onClick = onDismiss),
                     ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                                .padding(horizontal = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            Column(
+                            Row(
                                 modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 Text(
                                     text = activeAssistantName,
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = tokens.accent,
+                                    maxLines = 1,
                                 )
                                 Text(
-                                    text = "مساعد نشط — اختر نموذجاً للرجوع",
-                                    style = MaterialTheme.typography.bodySmall,
+                                    text = "مساعد",
+                                    style = MaterialTheme.typography.labelSmall,
                                     color = tokens.textSecondary,
+                                    maxLines = 1,
                                 )
                             }
-                            Icon(
-                                imageVector = Icons.Rounded.CheckCircle,
-                                contentDescription = null,
-                                tint = tokens.accent,
-                                modifier = Modifier.size(20.dp),
-                            )
+                            Box(
+                                modifier = Modifier.size(18.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.CheckCircle,
+                                    contentDescription = null,
+                                    tint = tokens.accent,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
                         }
                     }
-                    Spacer(modifier = Modifier.height(4.dp))
                 }
 
                 AVAILABLE_MODEL_OPTIONS.forEachIndexed { idx, option ->
@@ -435,15 +432,17 @@ fun ModelSelectorDropdown(
                     val delayStart = idx * 0.10f
                     val itemP = ((p - delayStart) / (1f - delayStart).coerceAtLeast(0.01f)).coerceIn(0f, 1f)
                     Surface(
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(12.dp),
                         color = if (selected) tokens.surfaceAlt else androidx.compose.ui.graphics.Color.Transparent,
+                        border = if (selected) BorderStroke(1.dp, tokens.border.copy(alpha = 0.65f)) else null,
                         modifier = Modifier
                             .fillMaxWidth()
+                            .height(48.dp)
                             .graphicsLayer {
                                 alpha = itemP
                                 translationY = (1f - itemP) * -rowSlidePx
                             }
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(RoundedCornerShape(12.dp))
                             .clickable {
                                 onSelectModel(option.id)
                                 onDismiss()
@@ -453,36 +452,42 @@ fun ModelSelectorDropdown(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = 56.dp)
-                                .padding(horizontal = 14.dp, vertical = 11.dp),
+                                .padding(horizontal = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            Column(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .padding(end = if (selected) 10.dp else 0.dp),
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 Text(
                                     text = option.labelAr,
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
-                                    color = tokens.textPrimary,
+                                    color = if (selected) tokens.textPrimary else tokens.textPrimary.copy(alpha = 0.90f),
+                                    maxLines = 1,
                                 )
                                 Text(
                                     text = option.descAr,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = tokens.textSecondary,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Medium,
+                                    color = if (selected) tokens.accent else tokens.textSecondary,
+                                    maxLines = 1,
                                 )
                             }
-                            if (selected) {
-                                Icon(
-                                    imageVector = Icons.Rounded.CheckCircle,
-                                    contentDescription = null,
-                                    tint = tokens.accent,
-                                    modifier = Modifier.size(20.dp),
-                                )
+                            Box(
+                                modifier = Modifier.size(18.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (selected) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.CheckCircle,
+                                        contentDescription = null,
+                                        tint = tokens.accent,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
                             }
                         }
                     }

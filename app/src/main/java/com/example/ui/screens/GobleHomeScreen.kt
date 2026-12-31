@@ -54,6 +54,7 @@ fun GobleHomeScreen(
     onScrolledChange: (Boolean) -> Unit,
     onDraftChange: (String) -> Unit,
     onCycleStyle: () -> Unit,
+    onSelectStyle: (com.example.domain.model.ResponseStyle) -> Unit = { onCycleStyle() },
     onOpenSettings: () -> Unit,
     onPickCamera: () -> Unit = {},
     onPickPhoto: () -> Unit,
@@ -115,14 +116,30 @@ fun GobleHomeScreen(
                             .gobleEnter(key = "home_greeting"),
                     ) {
                         val cardShape = RoundedCornerShape(30.dp)
+                        val cardBgColor = if (tokens.isDark) {
+                            Color.Black.copy(alpha = 0.58f)
+                        } else {
+                            Color.White.copy(alpha = 0.70f)
+                        }
+                        val cardBorderColor = if (tokens.isDark) {
+                            Color.White.copy(alpha = 0.14f)
+                        } else {
+                            Color.Black.copy(alpha = 0.10f)
+                        }
+                        val cardFgColor = if (tokens.isDark) Color.White else Color(0xFF141519)
+                        val cardSubtitleColor = if (tokens.isDark) {
+                            Color.White.copy(alpha = 0.78f)
+                        } else {
+                            Color(0xFF141519).copy(alpha = 0.74f)
+                        }
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(cardShape)
-                                .background(Color.Black.copy(alpha = 0.58f))
+                                .background(cardBgColor)
                                 .border(
                                     width = 1.dp,
-                                    color = Color.White.copy(alpha = 0.14f),
+                                    color = cardBorderColor,
                                     shape = cardShape,
                                 ),
                         ) {
@@ -133,17 +150,17 @@ fun GobleHomeScreen(
                                     .fillMaxWidth()
                                     .padding(horizontal = 24.dp, vertical = 30.dp),
                             ) {
-                                GobleLogoMark(size = 48.dp, bodyColor = Color.White)
+                                GobleLogoMark(size = 48.dp, bodyColor = cardFgColor)
                                 Text(
                                     text = greetingText,
                                     style = MaterialTheme.typography.headlineLarge,
-                                    color = Color.White,
+                                    color = cardFgColor,
                                     textAlign = TextAlign.Center,
                                 )
                                 Text(
                                     text = stringResource(R.string.home_subtitle),
                                     style = MaterialTheme.typography.bodyLarge,
-                                    color = Color.White.copy(alpha = 0.78f),
+                                    color = cardSubtitleColor,
                                     textAlign = TextAlign.Center,
                                 )
                             }
@@ -200,6 +217,8 @@ fun GobleHomeScreen(
                 hint = stringResource(R.string.home_prompt_hint),
                 responseStyle = preferences.responseStyle,
                 onCycleStyle = onCycleStyle,
+                onSelectStyle = onSelectStyle,
+                showResponseStyleChip = preferences.responseStyleBarEnabled,
                 onTextChange = onDraftChange,
                 attachment = pendingAttachment,
                 isGenerating = false,

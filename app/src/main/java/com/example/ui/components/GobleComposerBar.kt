@@ -7,10 +7,15 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateOffsetAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -41,6 +46,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -54,6 +60,7 @@ import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.InsertDriveFile
+import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PictureAsPdf
@@ -88,8 +95,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
@@ -137,6 +148,7 @@ import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import java.util.Locale
 
@@ -156,6 +168,8 @@ fun GobleComposerBar(
     hint: String,
     responseStyle: ResponseStyle,
     onCycleStyle: () -> Unit,
+    onSelectStyle: (ResponseStyle) -> Unit = { onCycleStyle() },
+    showResponseStyleChip: Boolean = true,
     onTextChange: (String) -> Unit,
     attachment: PendingAttachment?,
     isGenerating: Boolean,
@@ -183,6 +197,10 @@ fun GobleComposerBar(
     val scope = rememberCoroutineScope()
     val canSend = text.isNotBlank() || attachment != null
     var isFocused by remember { mutableStateOf(false) }
+    var styleSliderOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(showResponseStyleChip) {
+        if (!showResponseStyleChip) styleSliderOpen = false
+    }
     var attachMenuOpen by remember { mutableStateOf(false) }
     var showAttachPopup by remember { mutableStateOf(false) }
     var isHoldingAttachFromPlus by remember { mutableStateOf(false) }
@@ -323,44 +341,87 @@ fun GobleComposerBar(
                 }
             }
 
-            // Response style pill chip matching reference design above composer bar
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 6.dp, start = 4.dp),
-                horizontalArrangement = Arrangement.Start,
+            // Response style pill chip — visible before the conversation starts, hides once active
+            val activeStyleColor = responseStyleColor(responseStyle)
+            val isExtraStyle = responseStyle == ResponseStyle.EXTRA
+            val chipBorderColor by animateColorAsState(
+                targetValue = if (styleSliderOpen || isExtraStyle) {
+                    activeStyleColor.copy(alpha = if (isExtraStyle) 0.90f else 0.72f)
+                } else {
+                    tokens.border.copy(alpha = 0.72f)
+                },
+                animationSpec = tween(motion.scaleDuration(220)),
+                label = "style_chip_border",
+            )
+            AnimatedVisibility(
+                visible = showResponseStyleChip,
+                enter = fadeIn(tween(motion.scaleDuration(GobleMotion.ENTER_MS))) + expandVertically(),
+                exit = fadeOut(tween(motion.scaleDuration(180))) + shrinkVertically(),
             ) {
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = tokens.surface.copy(alpha = if (tokens.isDark) 0.78f else 0.90f),
-                    border = BorderStroke(1.dp, tokens.border.copy(alpha = 0.72f)),
+                Row(
                     modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .goblePressScale()
-                        .clip(RoundedCornerShape(999.dp))
-                        .clickable {
-                            feedback.perform(GobleFeedbackEvent.TAP)
-                            onCycleStyle()
-                        }
-                        .testTag("composer_response_style_chip"),
+                        .fillMaxWidth()
+                        .padding(bottom = 6.dp, start = 4.dp),
+                    horizontalArrangement = Arrangement.Start,
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Tune,
-                            contentDescription = null,
-                            tint = tokens.textSecondary,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Text(
-                            text = "أسلوب الرد: ${responseStyle.labelAr}",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Medium,
-                            color = tokens.textPrimary,
-                            maxLines = 1,
+                    Box {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = if (isExtraStyle) {
+                                activeStyleColor.copy(alpha = if (tokens.isDark) 0.22f else 0.14f)
+                            } else {
+                                tokens.surface.copy(alpha = if (tokens.isDark) 0.78f else 0.90f)
+                            },
+                            border = BorderStroke(if (isExtraStyle || styleSliderOpen) 1.25.dp else 1.dp, chipBorderColor),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .goblePressScale()
+                                .clip(RoundedCornerShape(999.dp))
+                                .clickable {
+                                    feedback.perform(GobleFeedbackEvent.TAP)
+                                    styleSliderOpen = !styleSliderOpen
+                                }
+                                .testTag("composer_response_style_chip"),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                if (isExtraStyle) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.LocalFireDepartment,
+                                        contentDescription = null,
+                                        tint = Color(0xFFFF6A00),
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                } else {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .clip(CircleShape)
+                                            .background(activeStyleColor),
+                                    )
+                                }
+                                Text(
+                                    text = "أسلوب الرد: ${responseStyle.labelEn}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (isExtraStyle) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isExtraStyle) {
+                                        if (tokens.isDark) Color(0xFFFFB27A) else Color(0xFFD62800)
+                                    } else {
+                                        tokens.textPrimary
+                                    },
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+
+                        ResponseStyleSliderPopup(
+                            expanded = styleSliderOpen,
+                            selectedStyle = responseStyle,
+                            onSelectStyle = onSelectStyle,
+                            onDismiss = { styleSliderOpen = false },
                         )
                     }
                 }
@@ -1633,5 +1694,964 @@ private fun SendWithAssistantFan(
     }
 }
 
+private fun responseStyleColor(style: ResponseStyle): Color = when (style) {
+    ResponseStyle.CONCISE -> Color(0xFF3B82F6)   // Blue (Low)
+    ResponseStyle.BALANCED -> Color(0xFF22C55E)  // Green (Medium)
+    ResponseStyle.DETAILED -> Color(0xFFEAB308)  // Yellow (High)
+    ResponseStyle.ULTRA -> Color(0xFFD91E63)     // Red-Violet (Ultra)
+    ResponseStyle.EXTRA -> Color(0xFFFF2400)     // Blazing Fire Red (Extra)
+}
 
+private class StyleSliderPopupPositionProvider(
+    private val gapPx: Int,
+    private val marginPx: Int,
+) : PopupPositionProvider {
+    override fun calculatePosition(
+        anchorBounds: IntRect,
+        windowSize: IntSize,
+        layoutDirection: LayoutDirection,
+        popupContentSize: IntSize,
+    ): IntOffset {
+        val rawX = if (layoutDirection == LayoutDirection.Rtl) {
+            anchorBounds.right - popupContentSize.width
+        } else {
+            anchorBounds.left
+        }
+        val maxX = (windowSize.width - popupContentSize.width - marginPx).coerceAtLeast(marginPx)
+        val x = rawX.coerceIn(marginPx, maxX)
+        val yAbove = anchorBounds.top - popupContentSize.height - gapPx
+        val y = if (yAbove >= marginPx) {
+            yAbove
+        } else {
+            (anchorBounds.bottom + gapPx).coerceAtMost(
+                (windowSize.height - popupContentSize.height - marginPx).coerceAtLeast(marginPx),
+            )
+        }
+        return IntOffset(x, y)
+    }
+}
 
+private data class FlameEmber(
+    val xFrac: Float,
+    val speed: Float,
+    val phase: Float,
+    val radiusDp: Float,
+    val swayAmpDp: Float,
+    val trailFactor: Float,
+    val driftX: Float,
+)
+
+private data class FlamePlumeSpec(
+    val xFrac: Float,
+    val heightDp: Float,
+    val baseWidthDp: Float,
+    val freqMul: Float,
+    val phaseOffset: Float,
+    val leanBias: Float,
+)
+
+private val EXTRA_FLAME_PLUMES = listOf(
+    FlamePlumeSpec(0.04f, 24f, 22f, 1.5f, 0.3f, 0.14f),
+    FlamePlumeSpec(0.11f, 32f, 26f, 1.3f, 1.4f, 0.08f),
+    FlamePlumeSpec(0.18f, 36f, 28f, 1.6f, 2.7f, -0.06f),
+    FlamePlumeSpec(0.25f, 30f, 24f, 1.9f, 0.8f, 0.10f),
+    FlamePlumeSpec(0.32f, 40f, 30f, 1.4f, 3.5f, -0.08f),
+    FlamePlumeSpec(0.40f, 36f, 28f, 1.7f, 1.9f, 0.07f),
+    FlamePlumeSpec(0.48f, 44f, 32f, 1.2f, 4.4f, -0.05f),
+    FlamePlumeSpec(0.56f, 38f, 28f, 1.8f, 0.6f, 0.11f),
+    FlamePlumeSpec(0.64f, 42f, 30f, 1.5f, 2.2f, -0.09f),
+    FlamePlumeSpec(0.72f, 35f, 28f, 2.0f, 5.1f, 0.06f),
+    FlamePlumeSpec(0.79f, 46f, 32f, 1.3f, 1.2f, -0.07f),
+    FlamePlumeSpec(0.86f, 42f, 30f, 1.6f, 3.8f, 0.09f),
+    FlamePlumeSpec(0.92f, 36f, 26f, 1.4f, 2.9f, -0.10f),
+    FlamePlumeSpec(0.97f, 26f, 22f, 1.8f, 4.7f, -0.14f),
+)
+
+private val EXTRA_FLAME_EMBERS = listOf(
+    FlameEmber(0.05f, 1.05f, 0.08f, 1.3f, 4.5f, 2.0f, 2f),
+    FlameEmber(0.11f, 1.28f, 0.42f, 1.5f, 5.2f, 2.3f, -2f),
+    FlameEmber(0.16f, 0.96f, 0.74f, 1.2f, 4.8f, 2.1f, 3f),
+    FlameEmber(0.22f, 1.40f, 0.19f, 1.7f, 6.0f, 2.6f, -3f),
+    FlameEmber(0.28f, 1.12f, 0.61f, 1.3f, 5.4f, 2.2f, 2f),
+    FlameEmber(0.34f, 1.50f, 0.35f, 1.5f, 6.4f, 2.9f, -2f),
+    FlameEmber(0.39f, 1.02f, 0.88f, 1.8f, 4.6f, 2.3f, 3f),
+    FlameEmber(0.45f, 1.34f, 0.12f, 1.2f, 5.8f, 2.5f, -3f),
+    FlameEmber(0.50f, 1.18f, 0.53f, 1.9f, 5.0f, 2.4f, 2f),
+    FlameEmber(0.55f, 1.46f, 0.79f, 1.4f, 6.6f, 3.0f, -4f),
+    FlameEmber(0.61f, 1.08f, 0.27f, 1.6f, 5.2f, 2.2f, 3f),
+    FlameEmber(0.66f, 1.38f, 0.66f, 1.1f, 6.1f, 2.7f, -2f),
+    FlameEmber(0.71f, 1.15f, 0.04f, 1.8f, 4.9f, 2.4f, 4f),
+    FlameEmber(0.76f, 1.52f, 0.49f, 1.3f, 6.8f, 3.1f, -3f),
+    FlameEmber(0.81f, 1.04f, 0.91f, 1.7f, 5.3f, 2.3f, 2f),
+    FlameEmber(0.86f, 1.32f, 0.31f, 1.4f, 6.2f, 2.8f, -4f),
+    FlameEmber(0.90f, 1.22f, 0.69f, 1.6f, 5.6f, 2.5f, 3f),
+    FlameEmber(0.94f, 1.44f, 0.16f, 1.2f, 5.9f, 2.9f, -2f),
+    FlameEmber(0.97f, 1.10f, 0.57f, 1.4f, 4.4f, 2.1f, -3f),
+    FlameEmber(0.26f, 0.92f, 0.83f, 1.5f, 4.5f, 2.0f, 1f),
+    FlameEmber(0.47f, 1.60f, 0.41f, 1.0f, 6.3f, 3.0f, -2f),
+    FlameEmber(0.68f, 1.66f, 0.11f, 1.1f, 6.7f, 3.2f, 2f),
+    FlameEmber(0.84f, 1.58f, 0.62f, 1.0f, 6.0f, 3.0f, -3f),
+    FlameEmber(0.14f, 1.36f, 0.95f, 1.1f, 5.5f, 2.6f, 2f),
+)
+
+private fun buildOrganicFlamePath(
+    cx: Float,
+    baseY: Float,
+    height: Float,
+    halfWidth: Float,
+    sway1: Float,
+    sway2: Float,
+    pinch: Float,
+    lean: Float,
+    outPath: Path,
+) {
+    val tipX = cx + sway1 * 0.95f + sway2 * 0.55f + lean * height * 0.26f
+    val tipY = baseY - height
+    val waistY = baseY - height * 0.46f
+    val waistHalfW = halfWidth * (0.42f + 0.14f * pinch)
+    val shoulderY = baseY - height * 0.20f
+
+    outPath.reset()
+    outPath.moveTo(cx - halfWidth, baseY)
+    // Left billowing belly curling inward into a swirling waist
+    outPath.cubicTo(
+        cx - halfWidth * 1.18f + sway2 * 0.12f,
+        shoulderY + height * 0.08f,
+        cx - waistHalfW * 1.10f + sway1 * 0.32f,
+        waistY + height * 0.16f,
+        cx - waistHalfW * 0.68f + sway1 * 0.55f + lean * height * 0.08f,
+        waistY,
+    )
+    // Left upper flame licking organically up to the darting tip
+    outPath.cubicTo(
+        cx - waistHalfW * 0.20f + sway1 * 0.72f + sway2 * 0.20f,
+        baseY - height * 0.74f,
+        tipX - halfWidth * 0.18f - sway2 * 0.28f,
+        baseY - height * 0.88f,
+        tipX,
+        tipY,
+    )
+    // Right upper flame curling smoothly down into the right waist
+    outPath.cubicTo(
+        tipX + halfWidth * 0.22f + sway2 * 0.32f,
+        baseY - height * 0.85f,
+        cx + waistHalfW * 0.55f + sway1 * 0.66f - sway2 * 0.18f,
+        baseY - height * 0.68f,
+        cx + waistHalfW * 0.78f + sway1 * 0.48f + lean * height * 0.09f,
+        waistY,
+    )
+    // Right billowing belly sweeping wide down into the base
+    outPath.cubicTo(
+        cx + waistHalfW * 1.16f + sway1 * 0.26f,
+        waistY + height * 0.17f,
+        cx + halfWidth * 1.16f - sway2 * 0.10f,
+        shoulderY + height * 0.06f,
+        cx + halfWidth,
+        baseY,
+    )
+    outPath.close()
+}
+
+/**
+ * Floating ChatGPT-style 5-level response effort slider popup:
+ * Low (Blue) -> Medium (Green) -> High (Yellow) -> Ultra (Red-Violet) -> Extra (Blazing Fire).
+ */
+@Composable
+private fun ResponseStyleSliderPopup(
+    expanded: Boolean,
+    selectedStyle: ResponseStyle,
+    onSelectStyle: (ResponseStyle) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val tokens = LocalGobleColors.current
+    val motion = LocalGobleMotion.current
+    val feedback = rememberGobleFeedback()
+    val density = LocalDensity.current
+
+    var showPopup by remember { mutableStateOf(expanded) }
+    val anim = remember { Animatable(0f) }
+
+    LaunchedEffect(expanded) {
+        if (expanded) {
+            showPopup = true
+            anim.animateTo(
+                targetValue = 1f,
+                animationSpec = if (motion.isNone) {
+                    tween(0)
+                } else {
+                    spring(dampingRatio = 0.76f, stiffness = Spring.StiffnessMediumLow)
+                },
+            )
+        } else if (showPopup) {
+            anim.animateTo(
+                targetValue = 0f,
+                animationSpec = tween(
+                    durationMillis = motion.scaleDuration(160),
+                    easing = FastOutLinearInEasing,
+                ),
+            )
+            showPopup = false
+        }
+    }
+
+    if (!showPopup) return
+
+    val positionProvider = remember(density) {
+        StyleSliderPopupPositionProvider(
+            gapPx = with(density) { 10.dp.roundToPx() },
+            marginPx = with(density) { 14.dp.roundToPx() },
+        )
+    }
+
+    Popup(
+        popupPositionProvider = positionProvider,
+        onDismissRequest = onDismiss,
+        properties = PopupProperties(focusable = true),
+    ) {
+        val p = anim.value
+        val styles = remember { ResponseStyle.entries }
+        val maxIndex = (styles.size - 1).coerceAtLeast(1)
+        val selectedIndex = styles.indexOf(selectedStyle).coerceIn(0, maxIndex)
+        val isExtra = selectedStyle == ResponseStyle.EXTRA
+
+        var isDragging by remember { mutableStateOf(false) }
+        var dragFraction by remember { mutableFloatStateOf(selectedIndex.toFloat() / maxIndex) }
+
+        val targetFraction = if (isDragging) dragFraction else selectedIndex.toFloat() / maxIndex
+        val animatedFraction by animateFloatAsState(
+            targetValue = targetFraction,
+            animationSpec = when {
+                isDragging || motion.isNone -> tween(0)
+                selectedIndex >= 2 -> spring(dampingRatio = 0.80f, stiffness = Spring.StiffnessMediumLow)
+                else -> spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium)
+            },
+            label = "style_slider_fraction",
+        )
+
+        val activeColor by animateColorAsState(
+            targetValue = responseStyleColor(selectedStyle),
+            animationSpec = tween(220),
+            label = "style_slider_active_color",
+        )
+
+        // Fire awakens progressively while pulling hard toward Extra, then erupts at Extra
+        val dragFirePreGlow = if (isDragging && !isExtra) {
+            ((dragFraction - 0.64f) / 0.28f).coerceIn(0f, 0.58f)
+        } else {
+            0f
+        }
+        val fireAlpha by animateFloatAsState(
+            targetValue = if (isExtra) 1f else dragFirePreGlow,
+            animationSpec = tween(if (isDragging) 90 else 280, easing = FastOutSlowInEasing),
+            label = "style_slider_fire_alpha",
+        )
+
+        val infinite = rememberInfiniteTransition(label = "style_fire_loop")
+        // Long cycle so harmonics feel truly organic and never noticeably loop
+        val fireTime by infinite.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(3600, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "fire_time",
+        )
+        val firePhase = (fireTime * 2.5f) % 1f
+        val firePulse by infinite.animateFloat(
+            initialValue = 0.86f,
+            targetValue = 1.14f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(520, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "fire_pulse",
+        )
+        val flameWorkPath = remember { Path() }
+
+        val currentOnSelect by rememberUpdatedState(onSelectStyle)
+        val currentSelectedIndex by rememberUpdatedState(selectedIndex)
+        val liftPx = with(density) { 12.dp.toPx() }
+
+        val borderBrush = if (fireAlpha > 0.02f) {
+            val shift = firePhase * 2f * PI.toFloat()
+            val c1 = Color(0xFFD32F2F).copy(alpha = (0.65f + 0.35f * sin(shift)).coerceIn(0f, 1f) * fireAlpha + (1f - fireAlpha) * 0.85f)
+            val c2 = Color(0xFFF4511E).copy(alpha = (0.70f + 0.30f * cos(shift)).coerceIn(0f, 1f) * fireAlpha + (1f - fireAlpha) * 0.85f)
+            val c3 = Color(0xFFFF5722).copy(alpha = (0.65f + 0.35f * sin(shift + 1.8f)).coerceIn(0f, 1f) * fireAlpha + (1f - fireAlpha) * 0.85f)
+            Brush.linearGradient(listOf(c1, c2, c3, c1))
+        } else {
+            Brush.linearGradient(
+                listOf(
+                    tokens.border.copy(alpha = 0.88f),
+                    tokens.border.copy(alpha = 0.88f),
+                ),
+            )
+        }
+
+        Box(
+            modifier = Modifier
+                .graphicsLayer {
+                    val clamped = p.coerceIn(0f, 1.06f)
+                    alpha = p.coerceIn(0f, 1f)
+                    val s = 0.88f + 0.12f * clamped
+                    scaleX = s
+                    scaleY = s
+                    translationY = (1f - clamped) * liftPx
+                    transformOrigin = TransformOrigin(0.5f, 1f)
+                }
+                .testTag("response_style_slider_popup"),
+        ) {
+            // Outer deep ember glow aura when Extra is active (no yellow haze)
+            if (fireAlpha > 0.02f) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .padding(horizontal = 4.dp, vertical = 2.dp)
+                        .graphicsLayer {
+                            alpha = fireAlpha * 0.42f * firePulse.coerceIn(0.85f, 1.15f)
+                            scaleX = 1.015f
+                            scaleY = 1.05f
+                        }
+                        .clip(RoundedCornerShape(26.dp))
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(
+                                    Color(0xFFB71C1C).copy(alpha = 0.58f),
+                                    Color(0xFFE64A19).copy(alpha = 0.72f),
+                                    Color(0xFFD84315).copy(alpha = 0.62f),
+                                ),
+                            ),
+                        ),
+                )
+            }
+
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = tokens.surface.copy(alpha = if (tokens.isDark) 0.95f else 0.98f),
+                border = BorderStroke(if (isExtra) 1.6.dp else 1.dp, borderBrush),
+                shadowElevation = if (isExtra) 22.dp else 16.dp,
+                modifier = Modifier.width(308.dp),
+            ) {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        // Header row: active level title + fiery badge when Extra
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = "Response effort",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Medium,
+                                color = tokens.textSecondary,
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = activeColor.copy(alpha = if (tokens.isDark) 0.22f else 0.14f),
+                                border = BorderStroke(
+                                    width = 1.dp,
+                                    color = activeColor.copy(alpha = if (isExtra) 0.85f else 0.45f),
+                                ),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    if (isExtra) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.LocalFireDepartment,
+                                            contentDescription = null,
+                                            tint = Color(0xFFFF6A00),
+                                            modifier = Modifier
+                                                .size(14.dp)
+                                                .graphicsLayer {
+                                                    val s = 0.92f + 0.16f * (firePulse - 0.85f) / 0.30f
+                                                    scaleX = s
+                                                    scaleY = s
+                                                },
+                                        )
+                                    } else {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(7.dp)
+                                                .clip(CircleShape)
+                                                .background(activeColor),
+                                        )
+                                    }
+                                    Text(
+                                        text = selectedStyle.labelEn,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isExtra) {
+                                            if (tokens.isDark) Color(0xFFFFC16B) else Color(0xFFD62800)
+                                        } else {
+                                            activeColor
+                                        },
+                                    )
+                                }
+                            }
+                        }
+
+                        // Interactive slider track with realistic multi-layered combustion fire on Extra
+                        var trackWidthPx by remember { mutableFloatStateOf(1f) }
+                        val thumbRadiusDp = 13.dp
+                        val trackHeightDp = 16.dp
+                        val sliderAreaHeightDp = 72.dp
+                        val trackCenterFrac = 0.74f
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(sliderAreaHeightDp)
+                                .onSizeChanged { trackWidthPx = it.width.toFloat().coerceAtLeast(1f) }
+                                .pointerInput(styles) {
+                                    awaitEachGesture {
+                                        val down = awaitFirstDown(requireUnconsumed = false)
+                                        val pad = with(density) { thumbRadiusDp.toPx() }
+                                        val grabThreshold = with(density) { 28.dp.toPx() }
+                                        val usable = (size.width - pad * 2f).coerceAtLeast(1f)
+                                        val currentThumbFrac = currentSelectedIndex.toFloat() / maxIndex
+                                        val thumbCenterX = pad + usable * currentThumbFrac
+                                        var prevX = down.position.x
+                                        var lastTensionTickFrac = currentThumbFrac
+
+                                        fun commitFraction(frac: Float) {
+                                            dragFraction = frac
+                                            val idx = (frac * maxIndex).roundToInt().coerceIn(0, maxIndex)
+                                            if (idx != currentSelectedIndex) {
+                                                val eventType = if (idx >= maxIndex - 1 && idx > currentSelectedIndex) {
+                                                    GobleFeedbackEvent.LONG_PRESS
+                                                } else {
+                                                    GobleFeedbackEvent.TAP
+                                                }
+                                                feedback.perform(eventType)
+                                                currentOnSelect(styles[idx])
+                                            }
+                                        }
+
+                                        isDragging = true
+                                        down.consume()
+
+                                        // Near the thumb: drag smoothly with heavy progressive resistance right away.
+                                        // Far from the thumb: tap-to-jump directly, then apply resistance on further drag.
+                                        if (abs(down.position.x - thumbCenterX) <= grabThreshold) {
+                                            dragFraction = currentThumbFrac
+                                        } else {
+                                            val tapFrac = ((down.position.x - pad) / usable).coerceIn(0f, 1f)
+                                            lastTensionTickFrac = tapFrac
+                                            commitFraction(tapFrac)
+                                        }
+
+                                        while (true) {
+                                            val event = awaitPointerEvent()
+                                            val change = event.changes.firstOrNull { it.id == down.id }
+                                                ?: event.changes.firstOrNull()
+                                                ?: break
+                                            if (!change.pressed) {
+                                                change.consume()
+                                                break
+                                            }
+                                            change.consume()
+                                            val dx = change.position.x - prevX
+                                            prevX = change.position.x
+                                            if (dx == 0f) continue
+
+                                            // Gentle progressive magnetic drag resistance approaching Ultra & Extra
+                                            val resistance = if (dx > 0f) {
+                                                when {
+                                                    dragFraction < 0.25f -> 1.00f  // Low -> Medium: effortless
+                                                    dragFraction < 0.50f -> 0.90f  // Medium -> High: light weight
+                                                    dragFraction < 0.75f -> 0.68f  // High -> Ultra: moderate resistance
+                                                    else -> 0.48f                  // Ultra -> Extra: smooth firm pull
+                                                }
+                                            } else {
+                                                0.96f // Pulling back down stays smooth and responsive
+                                            }
+
+                                            val nextFrac = (dragFraction + (dx / usable) * resistance).coerceIn(0f, 1f)
+                                            if (dx > 0f && nextFrac > 0.54f && abs(nextFrac - lastTensionTickFrac) >= 0.065f) {
+                                                lastTensionTickFrac = nextFrac
+                                                feedback.perform(GobleFeedbackEvent.TAP)
+                                            }
+                                            commitFraction(nextFrac)
+                                        }
+                                        isDragging = false
+                                    }
+                                }
+                                .testTag("response_style_slider_track"),
+                        ) {
+                            Canvas(modifier = Modifier.fillMaxSize()) {
+                                val padPx = thumbRadiusDp.toPx()
+                                val trackH = trackHeightDp.toPx()
+                                val usableW = (size.width - padPx * 2f).coerceAtLeast(1f)
+                                val trackCenterY = size.height * trackCenterFrac
+                                val trackTop = trackCenterY - trackH / 2f
+                                val thumbX = padPx + usableW * animatedFraction.coerceIn(0f, 1f)
+                                val corner = CornerRadius(trackH / 2f, trackH / 2f)
+                                val tRad = fireTime * 2f * PI.toFloat()
+                                val fireBlend = if (tokens.isDark) BlendMode.Plus else BlendMode.SrcOver
+                                val organicFlicker = (
+                                    0.50f * sin(tRad * 5f) +
+                                        0.30f * sin(tRad * 9f + 1.4f) +
+                                        0.20f * cos(tRad * 13f + 0.7f)
+                                    ) * 0.5f + 0.5f
+
+                                // Inactive base track
+                                drawRoundRect(
+                                    color = if (tokens.isDark) {
+                                        Color.White.copy(alpha = 0.13f)
+                                    } else {
+                                        Color.Black.copy(alpha = 0.10f)
+                                    },
+                                    topLeft = Offset(padPx - 6.dp.toPx(), trackTop),
+                                    size = Size(usableW + 12.dp.toPx(), trackH),
+                                    cornerRadius = corner,
+                                )
+
+                                // Warm cozy hearth firelight glow spanning the entire track
+                                if (fireAlpha > 0.02f) {
+                                    val glowCenterX = padPx + usableW * 0.50f
+                                    drawOval(
+                                        brush = Brush.radialGradient(
+                                            colors = listOf(
+                                                Color(0xFFFF5722).copy(alpha = (0.30f + 0.10f * organicFlicker) * fireAlpha),
+                                                Color(0xFFD84315).copy(alpha = (0.24f + 0.08f * organicFlicker) * fireAlpha),
+                                                Color(0xFF8E1B08).copy(alpha = 0.10f * fireAlpha),
+                                                Color.Transparent,
+                                            ),
+                                            center = Offset(glowCenterX, trackTop - 6.dp.toPx()),
+                                            radius = usableW * 0.62f,
+                                        ),
+                                        topLeft = Offset(padPx - 14.dp.toPx(), trackTop - 52.dp.toPx()),
+                                        size = Size(usableW + 28.dp.toPx(), 84.dp.toPx()),
+                                        blendMode = fireBlend,
+                                    )
+
+                                    // Warm rising heat haze & soft hearth wisps across the whole track
+                                    for (s in 0 until 7) {
+                                        val life = (fireTime * (0.65f + s * 0.09f) + s * 0.15f) % 1f
+                                        val sx = padPx + usableW * (0.08f + s * 0.14f) + sin(tRad * 2f + s * 1.9f) * 8.dp.toPx()
+                                        val sy = trackTop - 18.dp.toPx() - life * 38.dp.toPx()
+                                        val sAlpha = (1f - life) * (life * 3f).coerceAtMost(1f) * 0.08f * fireAlpha
+                                        drawCircle(
+                                            color = Color(0xFFFF8A65).copy(alpha = sAlpha),
+                                            radius = (12f + life * 16f).dp.toPx(),
+                                            center = Offset(sx, sy),
+                                        )
+                                    }
+
+                                    // Layer 1 (BACK): Wide warm terracotta-amber billowing flames across full track
+                                    EXTRA_FLAME_PLUMES.forEach { plume ->
+                                        val cx = padPx + usableW * plume.xFrac
+                                        val w1 = sin(tRad * 2.5f * plume.freqMul + plume.phaseOffset)
+                                        val w2 = cos(tRad * 4.2f * plume.freqMul + plume.phaseOffset * 1.7f)
+                                        val hPulse = 0.80f + 0.24f * (0.6f * w1 + 0.4f * w2 + 1f) * 0.5f
+                                        val flameH = plume.heightDp.dp.toPx() * hPulse * fireAlpha
+                                        val halfW = (plume.baseWidthDp * 0.54f * (0.90f + 0.14f * w2)).dp.toPx()
+                                        val sway1 = w1 * 6.5.dp.toPx()
+                                        val sway2 = w2 * 4.0.dp.toPx()
+
+                                        buildOrganicFlamePath(
+                                            cx = cx,
+                                            baseY = trackCenterY + 2.dp.toPx(),
+                                            height = flameH,
+                                            halfWidth = halfW,
+                                            sway1 = sway1,
+                                            sway2 = sway2,
+                                            pinch = w1 * 0.5f + 0.5f,
+                                            lean = plume.leanBias,
+                                            outPath = flameWorkPath,
+                                        )
+                                        drawPath(
+                                            path = flameWorkPath,
+                                            brush = Brush.verticalGradient(
+                                                colorStops = arrayOf(
+                                                    0.00f to Color.Transparent,
+                                                    0.20f to Color(0xFFFF8A65).copy(alpha = (if (tokens.isDark) 0.28f else 0.42f) * fireAlpha),
+                                                    0.55f to Color(0xFFF4511E).copy(alpha = (if (tokens.isDark) 0.58f else 0.74f) * fireAlpha),
+                                                    0.86f to Color(0xFFD84315).copy(alpha = (if (tokens.isDark) 0.72f else 0.84f) * fireAlpha),
+                                                    1.00f to Color(0xFFFF9800).copy(alpha = 0.50f * fireAlpha),
+                                                ),
+                                                startY = trackCenterY + 2.dp.toPx() - flameH,
+                                                endY = trackCenterY + 2.dp.toPx(),
+                                            ),
+                                            blendMode = if (tokens.isDark) BlendMode.Screen else BlendMode.SrcOver,
+                                        )
+                                    }
+                                }
+
+                                // Active filled track gradient (exact ordered colors)
+                                val fillLeft = padPx - 6.dp.toPx()
+                                val fillRight = (thumbX + 4.dp.toPx()).coerceAtLeast(fillLeft + trackH)
+                                val fillBrush = if (fireAlpha > 0.35f) {
+                                    val shift = firePhase * usableW * 0.40f
+                                    Brush.horizontalGradient(
+                                        colorStops = arrayOf(
+                                            0.00f to Color(0xFF3B82F6),   // Low: Blue
+                                            0.22f to Color(0xFF22C55E),   // Medium: Green
+                                            0.44f to Color(0xFFEAB308),   // High: Yellow
+                                            0.64f to Color(0xFFD91E63),   // Ultra: Red-Violet
+                                            0.78f to Color(0xFFD84315),   // Extra: Deep Fire Red
+                                            0.90f to Color(0xFFF4511E),   // Rich Ember Orange-Red
+                                            1.00f to Color(0xFFFF5722),   // Warm Ember Red-Orange
+                                        ),
+                                        startX = fillLeft - (shift * 0.12f),
+                                        endX = padPx + usableW + (sin(tRad * 3f) * 14.dp.toPx()),
+                                    )
+                                } else {
+                                    val maxIdxColorStops = listOf(
+                                        Color(0xFF3B82F6), // Low: Blue
+                                        Color(0xFF22C55E), // Medium: Green
+                                        Color(0xFFEAB308), // High: Yellow
+                                        Color(0xFFD91E63), // Ultra: Red-Violet
+                                        Color(0xFFFF2400), // Extra: Fire Red
+                                    )
+                                    val gradColors = when (selectedIndex) {
+                                        0 -> listOf(maxIdxColorStops[0], maxIdxColorStops[0])
+                                        1 -> listOf(maxIdxColorStops[0], maxIdxColorStops[1])
+                                        2 -> listOf(maxIdxColorStops[0], maxIdxColorStops[1], maxIdxColorStops[2])
+                                        3 -> listOf(maxIdxColorStops[0], maxIdxColorStops[1], Color(0xFFA21CAF), maxIdxColorStops[3])
+                                        else -> listOf(
+                                            maxIdxColorStops[0],
+                                            maxIdxColorStops[1],
+                                            maxIdxColorStops[2],
+                                            maxIdxColorStops[3],
+                                            Color(0xFFFF2400),
+                                            Color(0xFFFF6A00),
+                                        )
+                                    }
+                                    Brush.horizontalGradient(
+                                        colors = gradColors,
+                                        startX = fillLeft,
+                                        endX = fillRight.coerceAtLeast(fillLeft + 1f),
+                                    )
+                                }
+
+                                drawRoundRect(
+                                    brush = fillBrush,
+                                    topLeft = Offset(fillLeft, trackTop),
+                                    size = Size((fillRight - fillLeft).coerceAtLeast(trackH), trackH),
+                                    cornerRadius = corner,
+                                )
+
+                                // Layer 2 (MID) + Layer 3 (CORE) + Detached warm wisps + Golden embers across full track
+                                if (fireAlpha > 0.02f) {
+                                    // Mid-layer warm honey-amber tongues spanning the full width
+                                    EXTRA_FLAME_PLUMES.forEachIndexed { idx, plume ->
+                                        val cx = padPx + usableW * plume.xFrac + (if (idx % 2 == 0) -1.5f else 1.5f).dp.toPx()
+                                        val w1 = sin(tRad * 3.2f * plume.freqMul + plume.phaseOffset + 0.9f)
+                                        val w2 = cos(tRad * 5.0f * plume.freqMul + plume.phaseOffset * 1.3f)
+                                        val hPulse = 0.74f + 0.30f * (0.55f * w1 + 0.45f * w2 + 1f) * 0.5f
+                                        val flameH = plume.heightDp.dp.toPx() * 0.74f * hPulse * fireAlpha
+                                        val halfW = (plume.baseWidthDp * 0.36f * (0.86f + 0.16f * w1)).dp.toPx()
+
+                                        buildOrganicFlamePath(
+                                            cx = cx,
+                                            baseY = trackTop + 5.dp.toPx(),
+                                            height = flameH,
+                                            halfWidth = halfW,
+                                            sway1 = w1 * 5.2.dp.toPx(),
+                                            sway2 = w2 * 3.4.dp.toPx(),
+                                            pinch = w2 * 0.5f + 0.5f,
+                                            lean = plume.leanBias * -0.75f,
+                                            outPath = flameWorkPath,
+                                        )
+                                        drawPath(
+                                            path = flameWorkPath,
+                                            brush = Brush.verticalGradient(
+                                                colorStops = arrayOf(
+                                                    0.00f to Color.Transparent,
+                                                    0.22f to Color(0xFFFF7043).copy(alpha = (if (tokens.isDark) 0.34f else 0.50f) * fireAlpha),
+                                                    0.56f to Color(0xFFF4511E).copy(alpha = (if (tokens.isDark) 0.68f else 0.82f) * fireAlpha),
+                                                    0.88f to Color(0xFFD84315).copy(alpha = (if (tokens.isDark) 0.76f else 0.88f) * fireAlpha),
+                                                    1.00f to Color(0xFFFF5722).copy(alpha = 0.48f * fireAlpha),
+                                                ),
+                                                startY = trackTop + 5.dp.toPx() - flameH,
+                                                endY = trackTop + 5.dp.toPx(),
+                                            ),
+                                            blendMode = fireBlend,
+                                        )
+
+                                        // Soft warm ember inner core along the entire burning track (no yellow cast)
+                                        val coreH = flameH * (0.46f + 0.08f * sin(tRad * 6f + idx))
+                                        val coreHalfW = halfW * 0.60f
+                                        buildOrganicFlamePath(
+                                            cx = cx,
+                                            baseY = trackTop + 6.dp.toPx(),
+                                            height = coreH,
+                                            halfWidth = coreHalfW,
+                                            sway1 = w2 * 2.8.dp.toPx(),
+                                            sway2 = w1 * 1.8.dp.toPx(),
+                                            pinch = w1 * 0.5f + 0.5f,
+                                            lean = plume.leanBias * 0.35f,
+                                            outPath = flameWorkPath,
+                                        )
+                                        drawPath(
+                                            path = flameWorkPath,
+                                            brush = Brush.verticalGradient(
+                                                colorStops = arrayOf(
+                                                    0.00f to Color.Transparent,
+                                                    0.30f to Color(0xFFFF8A65).copy(alpha = (if (tokens.isDark) 0.46f else 0.66f) * fireAlpha),
+                                                    0.78f to Color(0xFFFFAB91).copy(alpha = (if (tokens.isDark) 0.74f else 0.82f) * fireAlpha),
+                                                    1.00f to Color(0xFFFFE0D6).copy(alpha = (if (tokens.isDark) 0.60f else 0.52f) * fireAlpha),
+                                                ),
+                                                startY = trackTop + 6.dp.toPx() - coreH,
+                                                endY = trackTop + 6.dp.toPx(),
+                                            ),
+                                            blendMode = fireBlend,
+                                        )
+                                    }
+
+                                    // Detached pinched-off warm flame wisps rising gently along the whole track
+                                    for (i in 0 until 9) {
+                                        val life = (fireTime * (1.15f + (i % 3) * 0.30f) + i * 0.115f) % 1f
+                                        val wx = padPx + usableW * (0.07f + i * 0.107f) +
+                                            sin(tRad * 2.8f + i * 2.1f + life * 4f) * 6.dp.toPx()
+                                        val wy = trackTop - 16.dp.toPx() - life * 34.dp.toPx()
+                                        val wScale = (1f - life * 0.72f).coerceAtLeast(0.16f)
+                                        val wAlpha = (1f - life) * (life * 4f).coerceAtMost(1f) * fireAlpha
+                                        buildOrganicFlamePath(
+                                            cx = wx,
+                                            baseY = wy + 6.dp.toPx() * wScale,
+                                            height = 14.dp.toPx() * wScale,
+                                            halfWidth = 4.2.dp.toPx() * wScale,
+                                            sway1 = sin(tRad * 4.5f + i) * 3.dp.toPx(),
+                                            sway2 = cos(tRad * 6.5f + i) * 1.8.dp.toPx(),
+                                            pinch = 0.5f,
+                                            lean = if (i % 2 == 0) 0.28f else -0.28f,
+                                            outPath = flameWorkPath,
+                                        )
+                                        drawPath(
+                                            path = flameWorkPath,
+                                            brush = Brush.verticalGradient(
+                                                colors = listOf(
+                                                    Color(0xFFFF8A65).copy(alpha = 0.78f * wAlpha),
+                                                    Color(0xFFE64A19).copy(alpha = 0.60f * wAlpha),
+                                                    Color.Transparent,
+                                                ),
+                                                startY = wy - 8.dp.toPx() * wScale,
+                                                endY = wy + 6.dp.toPx() * wScale,
+                                            ),
+                                            blendMode = fireBlend,
+                                        )
+                                    }
+
+                                    // Warm red-orange glowing embers drifting across the entire bar
+                                    EXTRA_FLAME_EMBERS.forEach { ember ->
+                                        val life = (fireTime * ember.speed * 1.4f + ember.phase) % 1f
+                                        val risePx = life * 50.dp.toPx()
+                                        val swayPx = sin((life * 3f * PI.toFloat()) + ember.phase * 10f) * ember.swayAmpDp.dp.toPx()
+                                        val ex = padPx + usableW * ember.xFrac + swayPx + life * ember.driftX.dp.toPx()
+                                        val ey = trackTop - risePx
+                                        val emberAlpha = ((1f - life) * (life * 5f).coerceAtMost(1f)).coerceIn(0f, 1f) * fireAlpha
+                                        val emberColor = when {
+                                            life < 0.28f -> Color(0xFFFFCCBC)
+                                            life < 0.58f -> Color(0xFFFF7043)
+                                            life < 0.82f -> Color(0xFFE64A19)
+                                            else -> Color(0xFFB71C1C)
+                                        }
+                                        val radPx = ember.radiusDp.dp.toPx() * (1f - life * 0.48f)
+
+                                        drawCircle(
+                                            color = emberColor.copy(alpha = emberAlpha * 0.42f),
+                                            radius = radPx * 2.6f,
+                                            center = Offset(ex, ey),
+                                            blendMode = fireBlend,
+                                        )
+                                        drawLine(
+                                            color = emberColor.copy(alpha = emberAlpha * 0.55f),
+                                            start = Offset(ex, ey),
+                                            end = Offset(ex - ember.driftX.dp.toPx() * 0.20f, ey + radPx * ember.trailFactor * 1.5f),
+                                            strokeWidth = (radPx * 1.15f).coerceAtLeast(1f),
+                                            cap = StrokeCap.Round,
+                                            blendMode = fireBlend,
+                                        )
+                                        drawCircle(
+                                            color = if (life < 0.40f) Color(0xFFFFE0D6).copy(alpha = emberAlpha) else emberColor.copy(alpha = emberAlpha),
+                                            radius = radPx,
+                                            center = Offset(ex, ey),
+                                        )
+                                    }
+
+                                    // Warm ember rim sheen across the entire burning top edge (no yellow)
+                                    drawLine(
+                                        brush = Brush.horizontalGradient(
+                                            colors = listOf(
+                                                Color(0xFFD84315).copy(alpha = 0.52f * fireAlpha),
+                                                Color(0xFFFF7043).copy(alpha = (0.68f + 0.22f * organicFlicker) * fireAlpha),
+                                                Color(0xFFFF8A65).copy(alpha = (0.62f + 0.20f * organicFlicker) * fireAlpha),
+                                                Color(0xFFFF7043).copy(alpha = (0.68f + 0.22f * organicFlicker) * fireAlpha),
+                                                Color(0xFFD84315).copy(alpha = 0.52f * fireAlpha),
+                                            ),
+                                            startX = padPx - 2.dp.toPx(),
+                                            endX = padPx + usableW + 2.dp.toPx(),
+                                        ),
+                                        start = Offset(padPx - 2.dp.toPx(), trackTop + 1.5.dp.toPx()),
+                                        end = Offset(padPx + usableW + 2.dp.toPx(), trackTop + 1.5.dp.toPx()),
+                                        strokeWidth = 2.4.dp.toPx(),
+                                        cap = StrokeCap.Round,
+                                        blendMode = fireBlend,
+                                    )
+                                }
+
+                                // 5 evenly spaced stop dots
+                                for (i in 0..maxIndex) {
+                                    val dotX = padPx + usableW * (i.toFloat() / maxIndex)
+                                    val passed = i <= selectedIndex
+                                    drawCircle(
+                                        color = if (passed) {
+                                            Color.White.copy(alpha = 0.85f)
+                                        } else {
+                                            if (tokens.isDark) Color.White.copy(alpha = 0.36f) else Color.Black.copy(alpha = 0.25f)
+                                        },
+                                        radius = 2.6.dp.toPx(),
+                                        center = Offset(dotX, trackCenterY),
+                                    )
+                                }
+
+                                // Realistic heat-shimmer firelight halo behind thumb on Extra
+                                if (fireAlpha > 0.02f) {
+                                    drawCircle(
+                                        brush = Brush.radialGradient(
+                                            colors = listOf(
+                                                Color(0xFFFF7043).copy(alpha = (0.62f + 0.18f * organicFlicker) * fireAlpha),
+                                                Color(0xFFE64A19).copy(alpha = (0.44f + 0.14f * organicFlicker) * fireAlpha),
+                                                Color(0xFFB71C1C).copy(alpha = 0.22f * fireAlpha),
+                                                Color.Transparent,
+                                            ),
+                                            center = Offset(thumbX, trackCenterY),
+                                            radius = (thumbRadiusDp.toPx() + 18.dp.toPx()) * (0.94f + 0.12f * organicFlicker),
+                                        ),
+                                        radius = (thumbRadiusDp.toPx() + 18.dp.toPx()) * (0.94f + 0.12f * organicFlicker),
+                                        center = Offset(thumbX, trackCenterY),
+                                        blendMode = fireBlend,
+                                    )
+                                } else {
+                                    drawCircle(
+                                        color = activeColor.copy(alpha = 0.24f),
+                                        radius = thumbRadiusDp.toPx() + 5.dp.toPx(),
+                                        center = Offset(thumbX, trackCenterY),
+                                    )
+                                }
+                            }
+
+                            // Circular thumb with white rim (or animated flame icon on Extra)
+                            val thumbSizeDp = thumbRadiusDp * 2f
+                            val trackCenterYDp = sliderAreaHeightDp * trackCenterFrac
+                            val padPx = with(density) { thumbRadiusDp.toPx() }
+                            val usableW = (trackWidthPx - padPx * 2f).coerceAtLeast(1f)
+                            val thumbCenterXPx = padPx + usableW * animatedFraction.coerceIn(0f, 1f)
+                            val thumbScale by animateFloatAsState(
+                                targetValue = when {
+                                    isDragging && dragFraction > 0.72f -> 1.22f
+                                    isDragging -> 1.15f
+                                    isExtra -> 1.08f
+                                    else -> 1.0f
+                                },
+                                animationSpec = spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMedium),
+                                label = "style_thumb_scale",
+                            )
+                            val tensionAmount = if (isDragging && dragFraction > 0.56f && !isExtra) {
+                                ((dragFraction - 0.56f) / 0.30f).coerceIn(0f, 1f)
+                            } else {
+                                0f
+                            }
+                            val tremorPx = with(density) {
+                                (sin(fireTime * 2f * PI.toFloat() * 34f) * 1.15f * tensionAmount).dp.toPx()
+                            }
+                            Surface(
+                                shape = CircleShape,
+                                color = if (isExtra) Color(0xFFD84315) else Color.White,
+                                border = BorderStroke(
+                                    width = if (isExtra) 2.5.dp else 3.dp,
+                                    color = if (isExtra) Color(0xFFFF7043) else activeColor,
+                                ),
+                                shadowElevation = if (isExtra) 10.dp else 5.dp,
+                                modifier = Modifier
+                                    .absoluteOffset {
+                                        IntOffset(
+                                            x = (thumbCenterXPx + tremorPx - thumbRadiusDp.toPx()).roundToInt(),
+                                            y = (trackCenterYDp.toPx() - thumbRadiusDp.toPx()).roundToInt(),
+                                        )
+                                    }
+                                    .size(thumbSizeDp)
+                                    .graphicsLayer {
+                                        scaleX = thumbScale
+                                        scaleY = thumbScale
+                                    },
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    if (isExtra) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.LocalFireDepartment,
+                                            contentDescription = null,
+                                            tint = Color(0xFFFFF8E1),
+                                            modifier = Modifier
+                                                .size(16.dp)
+                                                .graphicsLayer {
+                                                    val wobble = sin(firePhase * 4f * PI.toFloat())
+                                                    rotationZ = wobble * 6f
+                                                },
+                                        )
+                                    } else {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(8.dp)
+                                                .clip(CircleShape)
+                                                .background(activeColor),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // 5 tappable English labels underneath the track
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            styles.forEach { style ->
+                                val isSelected = style == selectedStyle
+                                val labelColor = responseStyleColor(style)
+                                val extraStyle = style == ResponseStyle.EXTRA
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .minimumInteractiveComponentSize()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable {
+                                            feedback.perform(GobleFeedbackEvent.TAP)
+                                            onSelectStyle(style)
+                                        }
+                                        .padding(vertical = 4.dp)
+                                        .testTag("response_style_option_${style.labelEn.lowercase(Locale.ROOT)}"),
+                                ) {
+                                    Text(
+                                        text = style.labelEn,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                        color = when {
+                                            isSelected && extraStyle -> if (tokens.isDark) Color(0xFFFFB266) else Color(0xFFD62800)
+                                            isSelected -> labelColor
+                                            else -> tokens.textSecondary.copy(alpha = 0.78f)
+                                        },
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

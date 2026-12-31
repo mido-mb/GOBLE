@@ -90,10 +90,17 @@ fun bestOnColor(accent: Color): Color {
     return if (contrastRatio(white, accent) >= contrastRatio(dark, accent)) white else dark
 }
 
-enum class ResponseStyle(val id: String, val labelAr: String, val systemHint: String) {
-    CONCISE("concise", "مختصر", "أجب بإيجاز ووضوح مباشر دون إطالة."),
-    BALANCED("balanced", "متوازن", "أجب بتوازن بين الوضوح والتفصيل المفيد."),
-    DETAILED("detailed", "مفصل", "قدّم شرحاً مفصلاً ومنظماً مع أمثلة عملية.");
+enum class ResponseStyle(
+    val id: String,
+    val labelAr: String,
+    val labelEn: String,
+    val systemHint: String,
+) {
+    CONCISE("concise", "ضعيف", "Low", "أجب بإيجاز ووضوح مباشر دون إطالة."),
+    BALANCED("balanced", "متوسط", "Medium", "أجب بتوازن بين الوضوح والتفصيل المفيد."),
+    DETAILED("detailed", "قوي", "High", "قدّم شرحاً قوياً ومفصلاً ومنظماً مع أمثلة عملية."),
+    ULTRA("ultra", "فائق", "Ultra", "قدّم تحليلاً فائق العمق ودقيقاً مع تغطية شاملة للأفكار والحالات الخاصة."),
+    EXTRA("extra", "اكسترا", "Extra", "قدّم أقصى قدر من التفكير المتعمق والتحليل الاستثنائي مع شرح وافٍ وأمثلة متقدمة.");
 
     companion object {
         fun fromId(id: String?): ResponseStyle = entries.firstOrNull { it.id == id } ?: BALANCED
@@ -110,9 +117,9 @@ data class GobleModelOption(
 const val DEFAULT_MODEL_ID = "gemini-3.5-flash-lite"
 
 val AVAILABLE_MODEL_OPTIONS = listOf(
-    GobleModelOption("gemini-3.5-flash-lite", "GOBLE LIT", "سريع — استجابة سريعة ومتوازنة للاستخدام اليومي"),
-    GobleModelOption("gemini-2.5-pro", "GOBLE X", "متعمق — تحليل أعمق للبرمجة والمسائل المعقدة"),
-    GobleModelOption("gemini-3.5-flash-lite-lite", "GOBLE Y", "أقل استهلاك وأسرع رد للأسئلة القصيرة"),
+    GobleModelOption("gemini-3.5-flash-lite", "GOBLE LIT", "سريع"),
+    GobleModelOption("gemini-2.5-pro", "GOBLE X", "متعمق"),
+    GobleModelOption("gemini-3.5-flash-lite-lite", "GOBLE Y", "خفيف"),
 )
 
 enum class ServerStatus {
@@ -168,12 +175,13 @@ data class GoblePreferences(
     val accentPreset: AccentPreset = AccentPreset.SLATE,
     val customAccentHex: String = "#475569",
     val responseStyle: ResponseStyle = ResponseStyle.BALANCED,
+    val responseStyleBarEnabled: Boolean = false,
     val fontScale: Float = 1.0f,
     val biometricEnabled: Boolean = false,
     val memoryEnabled: Boolean = true,
     val remainingQuota: Int? = null,
     val lastDraft: String = "",
-    val webSearchEnabled: Boolean = false,
+    val webSearchEnabled: Boolean = true,
     val demoModeEnabled: Boolean = false,
     val motionMode: MotionMode = MotionMode.FULL,
     val ambientEffectsEnabled: Boolean = true,

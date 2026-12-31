@@ -34,6 +34,7 @@ class GoblePreferencesRepository(private val context: Context) {
         val ACCENT_PRESET = stringPreferencesKey("accent_preset")
         val CUSTOM_ACCENT_HEX = stringPreferencesKey("custom_accent_hex")
         val RESPONSE_STYLE = stringPreferencesKey("response_style")
+        val RESPONSE_STYLE_BAR_ENABLED = booleanPreferencesKey("response_style_bar_enabled")
         val FONT_SCALE = floatPreferencesKey("font_scale")
         val BIOMETRIC_ENABLED = booleanPreferencesKey("biometric_enabled")
         val MEMORY_ENABLED = booleanPreferencesKey("memory_enabled")
@@ -66,12 +67,13 @@ class GoblePreferencesRepository(private val context: Context) {
             accentPreset = resolvedAccent,
             customAccentHex = resolvedHex,
             responseStyle = ResponseStyle.fromId(prefs[Keys.RESPONSE_STYLE]),
+            responseStyleBarEnabled = prefs[Keys.RESPONSE_STYLE_BAR_ENABLED] ?: false,
             fontScale = (prefs[Keys.FONT_SCALE] ?: 1.0f).coerceIn(0.85f, 1.35f),
             biometricEnabled = prefs[Keys.BIOMETRIC_ENABLED] ?: false,
             memoryEnabled = prefs[Keys.MEMORY_ENABLED] ?: true,
             remainingQuota = prefs[Keys.REMAINING_QUOTA],
             lastDraft = prefs[Keys.LAST_DRAFT].orEmpty(),
-            webSearchEnabled = prefs[Keys.WEB_SEARCH_ENABLED] ?: false,
+            webSearchEnabled = prefs[Keys.WEB_SEARCH_ENABLED] ?: true,
             demoModeEnabled = false,
             motionMode = MotionMode.fromId(prefs[Keys.MOTION_MODE]),
             ambientEffectsEnabled = prefs[Keys.AMBIENT_EFFECTS_ENABLED] ?: true,
@@ -161,6 +163,10 @@ class GoblePreferencesRepository(private val context: Context) {
 
     suspend fun setResponseStyle(style: ResponseStyle) {
         context.gobleDataStore.edit { it[Keys.RESPONSE_STYLE] = style.id }
+    }
+
+    suspend fun setResponseStyleBarEnabled(enabled: Boolean) {
+        context.gobleDataStore.edit { it[Keys.RESPONSE_STYLE_BAR_ENABLED] = enabled }
     }
 
     suspend fun setFontScale(scale: Float) {
