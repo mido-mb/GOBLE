@@ -167,6 +167,8 @@ fun ModelSelectorBottomSheet(
     selectedModelId: String,
     onSelectModel: (String) -> Unit,
     onDismiss: () -> Unit,
+    activeAssistantName: String? = null,
+    activeAssistantEmoji: String? = null,
 ) {
     val tokens = LocalGobleColors.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -190,9 +192,25 @@ fun ModelSelectorBottomSheet(
                 color = tokens.textPrimary,
                 modifier = Modifier.padding(bottom = 4.dp),
             )
+            if (activeAssistantName != null) {
+                Surface(shape = RoundedCornerShape(16.dp), color = tokens.accentSoft, border = BorderStroke(1.5.dp, tokens.accent), modifier = Modifier.fillMaxWidth().clickable { onDismiss() }) {
+                    Row(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Surface(shape = CircleShape, color = tokens.accentSoft, modifier = Modifier.size(44.dp)) {
+                            Box(contentAlignment = Alignment.Center) { Text(text = activeAssistantEmoji?.takeIf { it.isNotBlank() } ?: activeAssistantName.take(1), style = MaterialTheme.typography.titleMedium) }
+                        }
+                        Spacer(Modifier.size(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(text = activeAssistantName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = tokens.accent)
+                            Text(text = "مساعد نشط — اختر نموذجاً للرجوع للوضع العادي", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Text(text = "✓", color = tokens.accent, fontWeight = FontWeight.Bold)
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+            }
             val offlineReady = OfflineModelManager.isReady()
             AVAILABLE_MODEL_OPTIONS.forEach { option ->
-                val selected = option.id == selectedModelId
+            val selected = activeAssistantName == null && option.id == selectedModelId
                 Surface(
                     shape = RoundedCornerShape(16.dp),
                     color = if (selected) tokens.accentSoft else tokens.surfaceAlt,

@@ -75,9 +75,9 @@ class GoblePreferencesRepository(private val context: Context) {
             ambientEffectsEnabled = prefs[Keys.AMBIENT_EFFECTS_ENABLED] ?: true,
             soundEffectsEnabled = prefs[Keys.SOUND_EFFECTS_ENABLED] ?: false,
             liquidGlassEnabled = prefs[Keys.LIQUID_GLASS_ENABLED] ?: false,
-            homeBackgroundUri = prefs[Keys.HOME_BACKGROUND].orEmpty(),
-            chatBackgroundUri = prefs[Keys.CHAT_BACKGROUND].orEmpty(),
-            chatBackgroundIsVideo = prefs[Keys.CHAT_BACKGROUND_VIDEO] ?: false,
+            homeBackgroundUri = prefs[Keys.HOME_BACKGROUND] ?: "android.resource://com.goble.app/raw/default_background",
+            chatBackgroundUri = prefs[Keys.CHAT_BACKGROUND] ?: "android.resource://com.goble.app/raw/default_background",
+            chatBackgroundIsVideo = prefs[Keys.CHAT_BACKGROUND_VIDEO] ?: true,
         )
     }
 

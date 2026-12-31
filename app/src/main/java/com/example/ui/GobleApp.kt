@@ -530,8 +530,11 @@ fun GobleApp(
         listOfNotNull(p?.let { "مشروع: $it" }, a?.let { "مساعد: $it" }).joinToString(" • ").ifBlank { null }
     }
 
-    val currentModelLabel = remember(preferences.modelName) {
-        AVAILABLE_MODEL_OPTIONS.firstOrNull { it.id == preferences.modelName }?.labelAr ?: "GOBLE سريع"
+    val activeAssistantForLabel = remember(activeAssistantId, assistants) { assistants.firstOrNull { it.id == activeAssistantId } }
+    val currentModelLabel = remember(preferences.modelName, activeAssistantForLabel) {
+        activeAssistantForLabel?.let { a -> (if (a.emoji.isNotBlank()) a.emoji + " " else "") + a.name }
+            ?: AVAILABLE_MODEL_OPTIONS.firstOrNull { it.id == preferences.modelName }?.labelAr
+            ?: preferences.modelName
     }
 
     fun navigateTo(route: String) {
@@ -1132,7 +1135,9 @@ fun GobleApp(
     if (showModelSheet) {
         ModelSelectorBottomSheet(
             selectedModelId = preferences.modelName,
-            onSelectModel = viewModel::setModelName,
+            activeAssistantName = activeAssistantForLabel?.name,
+            activeAssistantEmoji = activeAssistantForLabel?.emoji,
+            onSelectModel = { viewModel.selectAssistantContext(null); viewModel.setModelName(it) },
             onDismiss = { showModelSheet = false },
         )
     }

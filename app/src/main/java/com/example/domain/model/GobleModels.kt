@@ -165,7 +165,7 @@ data class GoblePreferences(
     val hasActivationToken: Boolean = false,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val accentPreset: AccentPreset = AccentPreset.ORANGE,
-    val customAccentHex: String = "#FE6217",
+    val customAccentHex: String = "#475569",
     val responseStyle: ResponseStyle = ResponseStyle.BALANCED,
     val fontScale: Float = 1.0f,
     val biometricEnabled: Boolean = false,
@@ -178,9 +178,9 @@ data class GoblePreferences(
     val ambientEffectsEnabled: Boolean = true,
     val soundEffectsEnabled: Boolean = false,
     val liquidGlassEnabled: Boolean = false,
-    val homeBackgroundUri: String = "",
-    val chatBackgroundUri: String = "",
-    val chatBackgroundIsVideo: Boolean = false,
+    val homeBackgroundUri: String = "android.resource://com.goble.app/raw/default_background",
+    val chatBackgroundUri: String = "android.resource://com.goble.app/raw/default_background",
+    val chatBackgroundIsVideo: Boolean = true,
 ) {
     val isServerConfigured: Boolean
         get() = serverUrl.trim().isNotEmpty()

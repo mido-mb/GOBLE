@@ -1054,7 +1054,21 @@ private fun SendWithAssistantFan(
                         val event = awaitPointerEvent()
                         val change = event.changes.firstOrNull { it.id == down.id } ?: event.changes.firstOrNull()
                         if (change == null || !change.pressed) {
-                            val chosenIdx = hoveredIdx
+                    val chosenIdx = if (fanOpen) {
+                        var best = hoveredIdx
+                        var bestDist = Float.MAX_VALUE
+                        val releasePos = change?.position
+                        if (releasePos != null) {
+                            list.forEachIndexed { idx, _ ->
+                                val (dxDp, dyDp) = assistantFanOffsetDp(idx, list.size, isRtl)
+                                val cx = centerX + with(density) { dxDp.dp.toPx() }
+                                val cy = centerY + with(density) { dyDp.dp.toPx() }
+                                val dist = hypot(releasePos.x - cx, releasePos.y - cy)
+                                if (dist < hitRadiusPx && dist < bestDist) { bestDist = dist; best = idx }
+                            }
+                        }
+                        best
+                    } else -1
                             fanOpen = false
                             isPressed = false
                             hoveredIdx = -1
@@ -1203,7 +1217,8 @@ private fun SendWithAssistantFan(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(2.dp),
                             modifier = Modifier
-                                .offset(x = circleX, y = circleY)
+                                .offset { IntOffset(circleX.roundToPx(), circleY.roundToPx()) }
+                                            .widthIn(min = 60.dp, max = 60.dp)
                                 .graphicsLayer {
                                     alpha = openProgress.coerceIn(0f, 1f)
                                     val s = (0.35f + 0.65f * openProgress) * circleScale
