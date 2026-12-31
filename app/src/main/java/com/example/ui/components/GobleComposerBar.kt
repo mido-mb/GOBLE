@@ -1063,7 +1063,7 @@ private fun SendWithAssistantFan(
                                 val (dxDp, dyDp) = assistantFanOffsetDp(idx, list.size, isRtl)
                                 val cx = centerX + with(density) { dxDp.dp.toPx() }
                                 val cy = centerY + with(density) { dyDp.dp.toPx() }
-                                val dist = hypot(releasePos.x - cx, releasePos.y - cy)
+                                val dist = kotlin.math.hypot(releasePos.x - cx, releasePos.y - cy)
                                 if (dist < hitRadiusPx && dist < bestDist) { bestDist = dist; best = idx }
                             }
                         }
