@@ -26,7 +26,6 @@ jobs:
           import pathlib, re, sys
           def fail(m):
               print('PATCH_FAIL', m); sys.exit(1)
-          # --- Worker: version, maker prompt rule, KV consumption fix ---
           w = pathlib.Path('worker/src/index.ts'); s = w.read_text()
           s = re.sub(r"version:\s*'[^']*'", "version:'1.4.10'", s)
           s = re.sub(r'latestVersionCode:\s*\d+', 'latestVersionCode:15', s)
@@ -46,30 +45,45 @@ jobs:
               fail('worker still instructs mentioning maker')
           # KV fix 1: rate limit was a KV get+put on every chat request. Memory counters only.
           if "'rl:'" in s:
-              s2 = re.sub(r" ?if\(ctx&&env\.GOBLE_TASKS\)\{ const key='rl:'.*?\}\)\(\); \}", '', s, flags=re.S)
-              if s2 == s:
-                  fail('rate KV block not matched')
-              s = s2
+              idx = s.find("'rl:'")
+              start = s.rfind('if(ctx&&env.GOBLE_TASKS)', 0, idx)
+              if start < 0:
+                  fail('rate KV start not found')
+              i = s.find('{', start); depth = 0; end = None
+              for j in range(i, len(s)):
+                  if s[j] == '{':
+                      depth += 1
+                  elif s[j] == '}':
+                      depth -= 1
+                      if depth == 0:
+                          end = j; break
+              if end is None:
+                  fail('rate KV end not found')
+              s = s[:start].rstrip() + ' ' + s[end+1:].lstrip()
           if "'rl:'" in s:
               fail('rate KV still present')
           # KV fix 2: streamed chat saved the task twice (start+end). Keep only the final save.
           s = re.sub(r'(collectStream\([^)]*\)\{ try\{) await saveTask\(env,t\);', r'\1', s)
           # KV fix 3: convert pending polling did a KV list+gets every 5 min. Use a small index key.
           if 'convert:index' not in s:
-              s2, n = re.subn(r"(await kv\.put\('convert:'\+id,JSON\.stringify\(job\)[^;]*;)", r"\1 try{ const idx=JSON.parse(await kv.get('convert:index')||'[]'); if(!idx.includes(id))idx.push(id); await kv.put('convert:index',JSON.stringify(idx.slice(-50))); }catch(e){}", s, count=1)
+              s2, n = re.subn(r"(await kv\.put\('convert:' \+ id, JSON\.stringify\(job\)[^;]*;)", r"\1 try{ const idx=JSON.parse(await kv.get('convert:index')||'[]'); if(!idx.includes(id))idx.push(id); await kv.put('convert:index',JSON.stringify(idx.slice(-50))); }catch(e){}", s, count=1)
               if n == 0:
                   fail('convert create put not found')
               s = s2
-              s2, n = re.subn(r"(await kv\.put\('convert:'\+id,JSON\.stringify\(j\)[^;]*;)", r"\1 try{ const idx=JSON.parse(await kv.get('convert:index')||'[]').filter((x:any)=>x!==id); await kv.put('convert:index',JSON.stringify(idx)); }catch(e){}", s, count=1)
+              s2, n = re.subn(r"(await kv\.put\('convert:' \+ b\.id, JSON\.stringify\(job\)[^;]*;)", r"\1 try{ const idx=JSON.parse(await kv.get('convert:index')||'[]').filter((x:any)=>x!==b.id); await kv.put('convert:index',JSON.stringify(idx)); }catch(e){}", s, count=1)
               if n == 0:
                   print('WARN convert done put not found')
               else:
                   s = s2
-              pending_new = "const rawIdx=await kv.get('convert:index'); let ids:any[]=[]; const jobs:any[]=[]; if(rawIdx===null){ const list=await kv.list({prefix:'convert:',limit:50}); for(const k of list.keys){ const v=await kv.get(k.name); if(!v)continue; const j=JSON.parse(v); if(j.status==='pending'){jobs.push(j); ids.push(j.id);} } await kv.put('convert:index',JSON.stringify(ids)); } else { try{ ids=JSON.parse(rawIdx||'[]'); }catch(e){} for(const cid of ids.slice(-50)){ const v=await kv.get('convert:'+cid); if(!v)continue; const j=JSON.parse(v); if(j.status==='pending')jobs.push(j); } }"
-              s2, n = re.subn(r"const list=await kv\.list\(\{prefix:'convert:'[^}]*\}\); const jobs=\[\]; for\(const k of list\.keys\)\{ const v=await kv\.get\(k\.name\); if\(!v\)continue; const j=JSON\.parse\(v\); if\(j\.status==='pending'\)jobs\.push\(j\); \}", lambda m: pending_new, s, count=1)
-              if n == 0:
-                  fail('convert pending list block not matched')
-              s = s2
+              pending_new = "const rawIdx = kv ? await kv.get('convert:index') : '[]'; let ids:any[] = []; const jobs:any[] = []; if(rawIdx===null && kv){ const list = await kv.list({prefix:'convert:'}); for(const k of list.keys.slice(0,20)){ const v = await kv.get(k.name); if(v){ const j = JSON.parse(v); if(j.status==='pending'){ jobs.push(j); ids.push(j.id); } } } await kv.put('convert:index', JSON.stringify(ids)); } else { try{ ids = JSON.parse(rawIdx||'[]'); }catch(e){} for(const cid of ids.slice(-50)){ const v = kv ? await kv.get('convert:'+cid) : null; if(v){ const j = JSON.parse(v); if(j.status==='pending') jobs.push(j); } } }"
+              start = s.find("const list = kv ? await kv.list({prefix:'convert:'})")
+              if start < 0:
+                  fail('convert pending start not found')
+              end_marker = 'jobs.push(j); } }'
+              end = s.find(end_marker, start)
+              if end < 0:
+                  fail('convert pending end not found')
+              s = s[:start] + pending_new + s[end+len(end_marker):]
           w.write_text(s)
           print('worker patched; kv.list occurrences:', s.count('.list('))
           # KV fix 4: scheduled resume ran every minute (1440 KV lists/day). Every 5 minutes instead.
@@ -78,7 +92,6 @@ jobs:
               if '*/1 * * * *' in t:
                   p.write_text(t.replace('*/1 * * * *', '*/5 * * * *'))
                   print('cron slowed in', p)
-          # --- App: version + maker prompt rule ---
           g = pathlib.Path('app/build.gradle.kts'); t = g.read_text()
           t = re.sub(r'versionCode\s*=\s*\d+', 'versionCode = 15', t)
           t = re.sub(r'versionName\s*=\s*"[^"]*"', 'versionName = "1.4.10"', t)
@@ -89,7 +102,6 @@ jobs:
           if n == 0 and 'عندها فقط أجب أن Mido' not in t:
               fail('app maker prompt not found')
           a.write_text(t2)
-          # --- Website copies: maker prompt rule + current download link ---
           for fp in ['web/index.html', 'public/index.html']:
               p = pathlib.Path(fp)
               if not p.exists():
@@ -108,7 +120,6 @@ jobs:
           grep -n "convert:index" worker/src/index.ts | head -5
           grep -rn "cron" worker/wrangler.toml || true
           if grep -q "'rl:'" worker/src/index.ts; then echo "rate KV still present"; exit 1; fi
-          if grep -rqi "offline" app/src/main/java/com/example/ui 2>/dev/null; then grep -rni "offline" app/src/main/java/com/example/ui | head; fi
       - name: Commit source changes
         run: |
           git config user.name "github-actions[bot]"
