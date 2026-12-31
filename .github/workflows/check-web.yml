@@ -1,0 +1,8 @@
+name: Check web JS
+on: workflow_dispatch
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -c "import re,pathlib,subprocess;h=pathlib.Path('web/index.html').read_text();ss=re.findall(r'<script[^>]*>(.*?)</script>',h,re.S);print('scripts',len(ss));[print(i,len(s),subprocess.run(['node','--check','/dev/stdin'],input=s,capture_output=True,text=True).stderr) for i,s in enumerate(ss)]"
