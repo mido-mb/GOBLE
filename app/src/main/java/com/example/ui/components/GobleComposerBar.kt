@@ -1218,7 +1218,7 @@ private fun SendWithAssistantFan(
                             verticalArrangement = Arrangement.spacedBy(2.dp),
                             modifier = Modifier
                                 .offset { IntOffset(circleX.roundToPx(), circleY.roundToPx()) }
-                                            .widthIn(min = 60.dp, max = 60.dp)
+                                            .size(width = 60.dp, height = 84.dp)
                                 .graphicsLayer {
                                     alpha = openProgress.coerceIn(0f, 1f)
                                     val s = (0.35f + 0.65f * openProgress) * circleScale
