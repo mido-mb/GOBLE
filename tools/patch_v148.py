@@ -118,9 +118,9 @@ rep(MODELS,'customAccentHex: String = "#FE6217"','customAccentHex: String = "#47
 rep(MODELS,'homeBackgroundUri: String = ""','homeBackgroundUri: String = "'+BG_URI+'"',required=False)
 rep(MODELS,'chatBackgroundUri: String = ""','chatBackgroundUri: String = "'+BG_URI+'"',required=False)
 rep(MODELS,'chatBackgroundIsVideo: Boolean = false','chatBackgroundIsVideo: Boolean = true',required=False)
-replace_line(PREFS,'homeBackgroundUri = p[','            homeBackgroundUri = p[HOME_BG] ?: "'+BG_URI+'",')
-replace_line(PREFS,'chatBackgroundUri = p[','            chatBackgroundUri = p[CHAT_BG] ?: "'+BG_URI+'",')
-replace_line(PREFS,'chatBackgroundIsVideo = p[','            chatBackgroundIsVideo = p[CHAT_BG_VIDEO] ?: true,')
+replace_line(PREFS,'homeBackgroundUri = prefs[','            homeBackgroundUri = prefs[Keys.HOME_BACKGROUND] ?: "'+BG_URI+'",')
+replace_line(PREFS,'chatBackgroundUri = prefs[','            chatBackgroundUri = prefs[Keys.CHAT_BACKGROUND] ?: "'+BG_URI+'",')
+replace_line(PREFS,'chatBackgroundIsVideo = prefs[','            chatBackgroundIsVideo = prefs[Keys.CHAT_BACKGROUND_VIDEO] ?: true,')
 for root,_d,files in os.walk('app/src/main/java'):
     for fn in files:
         if fn.endswith('.kt'):
