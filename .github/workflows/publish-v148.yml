@@ -13,7 +13,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Apply v1.4.8 patch
-        run: python3 tools/patch_v148.py
+        run: grep -q DEFAULT_BG web/index.html || python3 tools/patch_v148.py
       - name: Commit and push
         run: |
           git config user.name "github-actions[bot]"
@@ -28,7 +28,7 @@ jobs:
           fi
       - name: Sync website to public repo
         env:
-          GH_TOKEN: ${{ secrets.GH_TOKEN }}
+          GH_TOKEN: ${{ secrets.DOWNLOADS_PAT }}
         run: |
           git clone "https://x-access-token:${GH_TOKEN}@github.com/mido-mb/goble-downloads.git" /tmp/pub
           cp web/index.html /tmp/pub/index.html
