@@ -57,7 +57,7 @@ enum class AccentPreset(
     CUSTOM("custom", "مخصص", "#FE6217", "#FF8547", "#FFFFFF", "#2B0E00");
 
     companion object {
-        fun fromId(id: String?): AccentPreset = entries.firstOrNull { it.id == id } ?: ORANGE
+        fun fromId(id: String?): AccentPreset = entries.firstOrNull { it.id == id } ?: SLATE
     }
 }
 
@@ -164,7 +164,7 @@ data class GoblePreferences(
     val modelName: String = "gemini-3.5-flash-lite",
     val hasActivationToken: Boolean = false,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
-    val accentPreset: AccentPreset = AccentPreset.ORANGE,
+    val accentPreset: AccentPreset = AccentPreset.SLATE,
     val customAccentHex: String = "#475569",
     val responseStyle: ResponseStyle = ResponseStyle.BALANCED,
     val fontScale: Float = 1.0f,
