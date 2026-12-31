@@ -37,7 +37,7 @@ jobs:
               s = s2
           elif 'Maker rule:' not in s:
               fail('worker knowledge maker sentence not found')
-          s = re.sub(r'latest v[0-9.]+: GOBLE\.apk and GOBLE\.ipa', 'latest Android v1.4.11 GOBLE.apk in mido-mb/GOBLE releases, iPhone GOBLE.ipa in mido-mb/goble-downloads releases', s)
+          s = re.sub(r'latest v[0-9.]+: GOBLE\.apk and GOBLE\.ipa', 'latest Android v1.4.11 GOBLE.apk in mido-mb/GOBLE releases, iPhone GOBLE.ipa in mido-mb/GOBLE releases', s)
           s = s.replace('about (maker Mido, version)', 'about (version)')
           s = s.replace('mention Mido as maker, and give', 'do not mention Mido as maker unless explicitly asked who made you or GOBLE, and give')
           s = s.replace('/goble|mido|تطبيق|جوبل/i', '/goble|mido|تطبيق|جوبل|who (made|created|developed|built) (you|goble)|من (صنعك|طورك|أنشأك|صممك|صنع جوبل|طور جوبل)/i')
@@ -107,8 +107,8 @@ jobs:
               if n == 0 and 'عندها فقط أجب أن Mido' not in t:
                   fail('website maker prompt not found in ' + fp)
               t = t2
-              t = re.sub(r'https://github\.com/mido-mb/(?:GOBLE|goble-downloads)/releases/download/v[0-9.]+/GOBLE\.apk', 'https://github.com/mido-mb/GOBLE/releases/download/v1.4.11/GOBLE.apk', t)
-              t = t.replace('https://github.com/mido-mb/goble-downloads/releases/latest/download/GOBLE.apk', 'https://github.com/mido-mb/GOBLE/releases/latest/download/GOBLE.apk')
+              t = re.sub(r'https://github\.com/mido-mb/(?:GOBLE|GOBLE)/releases/download/v[0-9.]+/GOBLE\.apk', 'https://github.com/mido-mb/GOBLE/releases/download/v1.4.11/GOBLE.apk', t)
+              t = t.replace('https://github.com/mido-mb/GOBLE/releases/latest/download/GOBLE.apk', 'https://github.com/mido-mb/GOBLE/releases/latest/download/GOBLE.apk')
               p.write_text(t)
           print('patch done')
           PY
@@ -146,11 +146,11 @@ jobs:
           gh release create v1.4.11 GOBLE.apk --title "GOBLE 1.4.11" --notes "$NOTES" || gh release upload v1.4.11 GOBLE.apk --clobber
       - name: Publish public release
         env:
-          GH_TOKEN: ${{ secrets.DOWNLOADS_PAT }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          if [ -z "$GH_TOKEN" ]; then echo "no DOWNLOADS_PAT, skipping public release"; exit 0; fi
+          if [ -z "$GH_TOKEN" ]; then echo "no GH_TOKEN, skipping public release"; exit 0; fi
           NOTES="GOBLE 1.4.11: expanded response styles with new ULTRA and EXTRA styles and added the style-bar preference in Settings."
-          gh release create v1.4.11 GOBLE.apk --repo mido-mb/goble-downloads --title "GOBLE 1.4.11" --notes "$NOTES" || gh release upload v1.4.11 GOBLE.apk --repo mido-mb/goble-downloads --clobber
+          gh release create v1.4.11 GOBLE.apk --repo mido-mb/GOBLE --title "GOBLE 1.4.11" --notes "$NOTES" || gh release upload v1.4.11 GOBLE.apk --repo mido-mb/GOBLE --clobber
       - name: Test Worker
         run: |
           for i in $(seq 1 15); do if curl -s https://goble.mido11mb.workers.dev/version | grep -q "1.4.11"; then echo "version live"; break; fi; echo "waiting for worker deploy $i"; sleep 20; done
