@@ -7,19 +7,15 @@ plugins {
 }
 
 android {
-    ndkVersion = "26.1.10909125"
-    externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.22.1" } }
   namespace = "com.example"
   compileSdk { version = release(37) { minorApiLevel = 0 } }
 
   defaultConfig {
-        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
-        externalNativeBuild { cmake { cppFlags += "-O3" } }
     applicationId = "com.goble.app"
     minSdk = 24
     targetSdk = 35
-    versionCode = 13
-    versionName = "1.4.8"
+    versionCode = 14
+    versionName = "1.4.9"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

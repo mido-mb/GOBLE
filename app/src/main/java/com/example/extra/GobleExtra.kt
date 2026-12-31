@@ -1,4 +1,4 @@
-package com.example.extra // patch_v142
+package com.example.extra
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -35,7 +35,6 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.InstallMobile
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.*
@@ -53,8 +52,6 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import com.example.data.local.GoblePreferencesRepository
-import com.example.domain.provider.ChatTurn
-import com.example.domain.provider.StreamEvent
 import com.example.domain.model.MotionMode
 import com.example.ui.theme.LocalGobleColors
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
@@ -64,116 +61,15 @@ import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlinx.coroutines.*
-import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.*
 import org.json.JSONArray
 import org.json.JSONObject
 
-// GOBLE 1.4 additions by Mido: GOBLE OFFLINE, Google sync, HTML -> APK.
+// GOBLE 1.4 additions by Mido: Google sync, HTML -> APK.
 object GobleExtraConfig {
     // Web OAuth client ID (public identifier, not a secret). Replaced by patch script if needed.
     const val GOOGLE_WEB_CLIENT_ID = "623451271808-up9ai6581u51hjsgtl18onck6pe9bna4.apps.googleusercontent.com"
     const val WORKER = "https://goble.mido11mb.workers.dev"
-    const val OFFLINE_MODEL_ID = "goble-offline"
-    const val MODEL_NAME = "Qwen2.5-1.5B-Instruct Q4_K_M (GGUF)"
-    const val MODEL_URL = "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf"
-const val MODEL_SIZE = 1117320736L
-const val FAST_MODEL_NAME = "Qwen2.5-0.5B-Instruct Q4_K_M (GGUF)"
-const val FAST_MODEL_URL = "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf"
-const val FAST_MODEL_SIZE = 491400032L
-}
-
-data class OfflineState(val ready: Boolean = false, val downloading: Boolean = false, val progress: Float = 0f, val downloadedBytes: Long = 0, val message: String = "", val fastReady: Boolean = false, val qualityReady: Boolean = false, val fastSelected: Boolean = true)
-
-object OfflineModelManager {
-val state = MutableStateFlow(OfflineState())
-private var job: Job? = null
-private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-@Volatile var modelFile: File? = null
-@Volatile private var preloadedPath: String = ""
-fun fastSelected(context: Context): Boolean = context.getSharedPreferences("goble_extra", Context.MODE_PRIVATE).getBoolean("offline_fast", true)
-fun setFast(context: Context, fast: Boolean) { context.getSharedPreferences("goble_extra", Context.MODE_PRIVATE).edit().putBoolean("offline_fast", fast).apply(); init(context) }
-private fun dir(context: Context) = File(context.filesDir, "models").apply { mkdirs() }
-fun fastFile(context: Context) = File(dir(context), "qwen2.5-0.5b-instruct-q4_k_m.gguf")
-fun qualityFile(context: Context) = File(dir(context), "qwen2.5-1.5b-instruct-q4_k_m.gguf")
-private fun readyFile(f: File, size: Long) = f.exists() && f.length() >= size - 1024
-fun init(context: Context) {
-val fast = fastFile(context); val quality = qualityFile(context)
-val fastReady = readyFile(fast, GobleExtraConfig.FAST_MODEL_SIZE)
-val qualityReady = readyFile(quality, GobleExtraConfig.MODEL_SIZE)
-val selFast = fastSelected(context)
-modelFile = when { selFast && fastReady -> fast; !selFast && qualityReady -> quality; fastReady -> fast; qualityReady -> quality; selFast -> fast; else -> quality }
-val ready = fastReady || qualityReady
-val part = File(modelFile!!.parentFile, modelFile!!.name + ".part")
-if (!state.value.downloading) state.value = OfflineState(ready = ready, downloadedBytes = if (part.exists()) part.length() else 0, message = when { ready && selFast && !fastReady -> "النموذج الكبير جاهز. نزّل النموذج السريع (0.49GB) لردود أسرع بكثير."; ready -> "النموذج جاهز على الجهاز."; else -> "" }, fastReady = fastReady, qualityReady = qualityReady, fastSelected = selFast)
-if (ready) preload(context)
-}
-fun isReady(): Boolean = state.value.ready
-fun preload(context: Context) {
-val f = modelFile ?: return
-if (!f.exists() || preloadedPath == f.absolutePath || !LlamaBridge.loaded) return
-preloadedPath = f.absolutePath
-scope.launch { delay(150); try { LlamaBridge.nativePreload(f.absolutePath) } catch (e: Throwable) { preloadedPath = "" } }
-}
-fun download(context: Context, fast: Boolean = fastSelected(context)) {
-if (state.value.downloading) return
-context.getSharedPreferences("goble_extra", Context.MODE_PRIVATE).edit().putBoolean("offline_fast", fast).apply()
-val target = if (fast) fastFile(context) else qualityFile(context)
-val url = if (fast) GobleExtraConfig.FAST_MODEL_URL else GobleExtraConfig.MODEL_URL
-val size = if (fast) GobleExtraConfig.FAST_MODEL_SIZE else GobleExtraConfig.MODEL_SIZE
-if (readyFile(target, size)) { init(context); return }
-job = scope.launch {
-try {
-target.parentFile?.mkdirs()
-val part = File(target.parentFile, target.name + ".part")
-var existing = if (part.exists()) part.length() else 0L
-val conn = (URL(url).openConnection() as HttpURLConnection).apply { connectTimeout = 30000; readTimeout = 60000; instanceFollowRedirects = true; if (existing > 0) setRequestProperty("Range", "bytes=$existing-") }
-conn.connect()
-if (conn.responseCode == 200) existing = 0L else if (conn.responseCode != 206) throw Exception("HTTP " + conn.responseCode)
-state.value = state.value.copy(downloading = true, message = "جارٍ التنزيل…")
-var done = existing; var lastUi = 0L
-conn.inputStream.use { input -> FileOutputStream(part, existing > 0).use { out -> val buf = ByteArray(256 * 1024); while (true) { if (!isActive) { state.value = state.value.copy(downloading = false, message = "تم الإيقاف — يمكن الاستئناف لاحقًا"); return@launch }; val n = input.read(buf); if (n < 0) break; out.write(buf, 0, n); done += n; val now = System.currentTimeMillis(); if (now - lastUi > 400) { lastUi = now; state.value = state.value.copy(downloading = true, progress = done.toFloat() / size.toFloat(), downloadedBytes = done) } } } }
-if (part.length() < size - 1024) throw Exception("اكتمل الاتصال قبل انتهاء التنزيل")
-if (target.exists()) target.delete()
-if (!part.renameTo(target)) { part.copyTo(target, true); part.delete() }
-preloadedPath = ""; init(context); preload(context)
-state.value = state.value.copy(downloading = false, progress = 1f, message = "النموذج جاهز — اختر GOBLE OFFLINE من قائمة النماذج")
-} catch (e: Exception) { state.value = state.value.copy(downloading = false, message = "خطأ: " + (e.message ?: e.toString())) }
-}
-}
-fun cancel() { job?.cancel() }
-fun delete(context: Context) { cancel(); fastFile(context).delete(); qualityFile(context).delete(); File(dir(context), fastFile(context).name + ".part").delete(); File(dir(context), qualityFile(context).name + ".part").delete(); preloadedPath = ""; init(context) }
-}
-
-class TokenCallback(private val f: (String) -> Unit) { fun onToken(s: String) { f(s) } }
-
-object LlamaBridge {
-    @Volatile var loaded = false
-    init { try { System.loadLibrary("goble_llama"); loaded = true } catch (e: Throwable) { loaded = false } }
-    external fun nativeGenerate(modelPath: String, prompt: String, callback: TokenCallback): String
-external fun nativePreload(modelPath: String): String
-    external fun nativeStop()
-}
-
-fun offlineStream(history: List<ChatTurn>): Flow<StreamEvent> = callbackFlow {
-    val file = OfflineModelManager.modelFile
-    if (file == null || !file.exists()) { trySend(StreamEvent.Delta("نموذج GOBLE OFFLINE غير منزّل بعد. نزّله من قسم الميزات/الأدوات أولًا.")); close(); return@callbackFlow }
-    if (!LlamaBridge.loaded) { trySend(StreamEvent.Delta("محرك التشغيل دون اتصال غير متاح على هذا الجهاز (يلزم معالج 64-bit).")); close(); return@callbackFlow }
-    val sb = StringBuilder()
-    sb.append("<|im_start|>system\nأنت GOBLE OFFLINE. أجب باختصار شديد وسرعة وبنفس لغة المستخدم.<|im_end|>\n")
-    history.takeLast(2).forEach { m ->
-        val role = if (m.role == "user") "user" else "assistant"
-        sb.append("<|im_start|>").append(role).append("\n").append(m.text.take(600)).append("<|im_end|>\n")
-    }
-    sb.append("<|im_start|>assistant\n")
-    val job = launch(Dispatchers.IO) {
-        try {
-            val err = LlamaBridge.nativeGenerate(file.absolutePath, sb.toString(), TokenCallback { t -> trySend(StreamEvent.Delta(t)) })
-            if (err.isNotEmpty()) trySend(StreamEvent.Delta("\n[" + err + "]"))
-        } catch (e: Exception) { trySend(StreamEvent.Delta("\nخطأ في التشغيل دون اتصال: " + e.message)) }
-        trySend(StreamEvent.Completed(false, 0)); close()
-    }
-    awaitClose { try { LlamaBridge.nativeStop() } catch (e: Throwable) {}; job.cancel() }
 }
 
 // ---------- Google sign-in + sync ----------
@@ -246,7 +142,7 @@ object GoogleSync {
         if (s != null) {
             val repo = GoblePreferencesRepository(context)
             if (s.has("userName")) repo.setUserName(s.optString("userName"))
-            if (s.has("modelName") && s.optString("modelName") != GobleExtraConfig.OFFLINE_MODEL_ID) repo.setModelName(s.optString("modelName"))
+            if (s.has("modelName")) repo.setModelName(s.optString("modelName"))
             if (s.optString("customAccentHex").isNotEmpty()) repo.setCustomAccentHex(s.optString("customAccentHex"))
             repo.setDemoModeEnabled(s.optBoolean("demoModeEnabled"))
             repo.setMotionMode(MotionMode.fromId(s.optString("motionMode", "full")))
@@ -356,62 +252,6 @@ object HtmlConvert {
                 }
             }
             outFile
-        }
-    }
-}
-
-@Composable
-fun OfflineModelCard(modifier: Modifier = Modifier) {
-    val context = LocalContext.current
-    val tokens = LocalGobleColors.current
-    LaunchedEffect(Unit) { OfflineModelManager.init(context) }
-    val st by OfflineModelManager.state.collectAsState()
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = tokens.surface,
-        border = BorderStroke(1.dp, tokens.border),
-        modifier = modifier.fillMaxWidth(),
-    ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("نموذج دون إنترنت (GOBLE OFFLINE)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = tokens.textPrimary)
-            Text(
-                "النموذج السريع 0.5B (0.49GB) موصى به لردود فورية على الهاتف. الجودة 1.5B (1.12GB) أذكى لكن أبطأ.",
-                style = MaterialTheme.typography.bodySmall,
-                color = tokens.textSecondary,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(
-                    selected = st.fastSelected,
-                    onClick = { OfflineModelManager.setFast(context, true) },
-                    label = { Text("⚡ سريع 0.5B" + if (st.fastReady) " ✓" else "", maxLines = 1) },
-                )
-                FilterChip(
-                    selected = !st.fastSelected,
-                    onClick = { OfflineModelManager.setFast(context, false) },
-                    label = { Text("جودة 1.5B" + if (st.qualityReady) " ✓" else "", maxLines = 1) },
-                )
-            }
-            if (st.downloading || st.progress > 0f) {
-                LinearProgressIndicator(progress = { st.progress.coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
-            }
-            if (st.message.isNotEmpty()) {
-                Text(st.message, style = MaterialTheme.typography.bodySmall, color = tokens.accent)
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                val needDownload = if (st.fastSelected) !st.fastReady else !st.qualityReady
-                if (needDownload && !st.downloading) {
-                    Button(
-                        shape = RoundedCornerShape(12.dp),
-                        onClick = { OfflineModelManager.download(context, st.fastSelected) },
-                    ) { Text(if (st.fastSelected) "تنزيل السريع 0.49GB" else "تنزيل 1.12GB") }
-                }
-                if (st.downloading) {
-                    OutlinedButton(shape = RoundedCornerShape(12.dp), onClick = { OfflineModelManager.cancel() }) { Text("إيقاف مؤقت") }
-                }
-                if (st.ready) {
-                    OutlinedButton(shape = RoundedCornerShape(12.dp), onClick = { OfflineModelManager.delete(context) }) { Text("حذف النماذج") }
-                }
-            }
         }
     }
 }

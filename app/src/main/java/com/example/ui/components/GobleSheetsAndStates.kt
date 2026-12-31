@@ -1,6 +1,5 @@
 package com.example.ui.components
 
-import com.example.extra.OfflineModelManager
 import androidx.compose.ui.draw.alpha
 
 import androidx.compose.animation.core.EaseInOutSine
@@ -208,7 +207,6 @@ fun ModelSelectorBottomSheet(
                 }
                 Spacer(Modifier.height(10.dp))
             }
-            val offlineReady = OfflineModelManager.isReady()
             AVAILABLE_MODEL_OPTIONS.forEach { option ->
             val selected = activeAssistantName == null && option.id == selectedModelId
                 Surface(
@@ -218,8 +216,7 @@ fun ModelSelectorBottomSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(16.dp))
-                        .alpha(if (option.id == "goble-offline" && !offlineReady) 0.45f else 1f)
-                            .clickable(enabled = !(option.id == "goble-offline" && !offlineReady)) {
+                            .clickable {
                                 onSelectModel(option.id)
                                 onDismiss()
                             },
@@ -237,7 +234,7 @@ fun ModelSelectorBottomSheet(
                                 color = tokens.textPrimary,
                             )
                             Text(
-                                text = if (option.id == "goble-offline" && !offlineReady) "حمّل النموذج من الأدوات أولاً" else option.descAr,
+                                text = option.descAr,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = tokens.textSecondary,
                             )

@@ -20,40 +20,34 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - name: Apply GOBLE 1.4.8 patch (Android + worker, no website)
+      - name: Apply GOBLE 1.4.9 update (Android + worker, no website)
         run: |
-          python3 tools/patch_v142.py
           python3 - <<'PY'
           import pathlib, re
           w = pathlib.Path('worker/src/index.ts'); s = w.read_text()
-          s = re.sub(r"version:\s*'[^']*'", "version:'1.4.8'", s)
-          s = re.sub(r'latestVersionCode:\s*\d+', 'latestVersionCode:13', s)
-          s = re.sub(r"latestVersionName:\s*'[^']*'", "latestVersionName:'1.4.8'", s)
-          s = re.sub(r'releases/download/v[0-9.]+/GOBLE\.apk', 'releases/download/v1.4.8/GOBLE.apk', s)
+          s = re.sub(r"version:\s*'[^']*'", "version:'1.4.9'", s)
+          s = re.sub(r'latestVersionCode:\s*\d+', 'latestVersionCode:14', s)
+          s = re.sub(r"latestVersionName:\s*'[^']*'", "latestVersionName:'1.4.9'", s)
+          s = re.sub(r'releases/download/v[0-9.]+/GOBLE\.apk', 'releases/download/v1.4.9/GOBLE.apk', s)
           w.write_text(s)
           g = pathlib.Path('app/build.gradle.kts'); t = g.read_text()
-          t = re.sub(r'versionCode\s*=\s*\d+', 'versionCode = 13', t)
-          t = re.sub(r'versionName\s*=\s*"[^"]*"', 'versionName = "1.4.8"', t)
+          t = re.sub(r'versionCode\s*=\s*\d+', 'versionCode = 14', t)
+          t = re.sub(r'versionName\s*=\s*"[^"]*"', 'versionName = "1.4.9"', t)
           g.write_text(t)
-          print('version 1.4.8 set')
+          print('version 1.4.9 set')
           PY
           keytool -list -v -keystore debug.keystore -alias androiddebugkey -storepass android -keypass android | grep -E 'SHA1|SHA256' || true
-          grep -rn 'goble-offline' app/src/main/java/com/example/domain/model/GobleModels.kt app/src/main/java/com/example/extra/GobleExtra.kt | head
-          grep -rn 'offlineStream' app/src/main/java --include='*.kt' | head -n 20
-          grep -rn 'OfflineModelCard' app/src/main/java/com/example/ui/screens/GobleToolsScreen.kt || echo 'WARN tools card missing'
+          ! grep -rn 'goble-offline' app/src/main/java --include='*.kt'
+          ! grep -rEn 'offlineStream|OfflineModelManager|OfflineModelCard|LlamaBridge|gguf' app/src/main/java --include='*.kt'
           grep -rn 'combinedClickable' app/src/main/java/com/example/ui/screens/GobleArtifactsScreen.kt || echo 'WARN artifacts longpress missing'
       - name: Commit applied changes
         run: |
           git config user.name "mido-mb"; git config user.email "mido11mb@gmail.com"
-          git add app/src app/build.gradle.kts worker/src tools || true
-          git diff --cached --quiet || git commit -m "GOBLE 1.4.8: composer live voice mode button, custom assistants, private memory, liquid glass"
+          git add app/src app/build.gradle.kts worker/src || true
+          git diff --cached --quiet || git commit -m "GOBLE 1.4.9: remove offline mode from Android app"
           git push || true
-      - name: Setup Android SDK and NDK
+      - name: Setup Android SDK
         run: echo using preinstalled Android SDK $ANDROID_HOME
-      - name: Install NDK and CMake
-        run: |
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;26.1.10909125" "cmake;3.22.1" || true
-          ls "$ANDROID_HOME/ndk" || ls "$ANDROID_SDK_ROOT/ndk" || true
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.3.1'
@@ -62,19 +56,20 @@ jobs:
       - name: Verify APK
         run: |
           ls -lh app/build/outputs/apk/debug/app-debug.apk
-          unzip -l app/build/outputs/apk/debug/app-debug.apk | grep -E 'libgoble_llama|classes.*dex' | head -n 20
+          unzip -l app/build/outputs/apk/debug/app-debug.apk | grep -E 'classes.*dex' | head -n 20
+          ! unzip -l app/build/outputs/apk/debug/app-debug.apk | grep -E 'libgoble_llama|lib/.*\.so'
       - name: Test Worker knowledge and endpoints
         run: |
           for i in $(seq 1 15); do curl -s --max-time 30 https://goble.mido11mb.workers.dev/version; echo; curl -s --max-time 30 https://goble.mido11mb.workers.dev/health; echo; if curl -s https://goble.mido11mb.workers.dev/version | grep -q '1.4'; then echo WORKER_V14_OK; break; fi; sleep 20; done
-          curl -s --max-time 120 -X POST https://goble.mido11mb.workers.dev/v1/chat/stream -H 'Content-Type: application/json' -H 'Authorization: Bearer ' -d '{"model":"gemini-3.5-flash-lite","systemInstruction":"Reply briefly.","contents":[{"role":"user","parts":[{"text":"What is GOBLE OFFLINE, who made GOBLE, and where do I download the Android and iPhone apps?"}]}],"webSearch":false,"maxOutputTokens":1024}' -o /tmp/chat.out; head -c 4000 /tmp/chat.out; echo
+          curl -s --max-time 120 -X POST https://goble.mido11mb.workers.dev/v1/chat/stream -H 'Content-Type: application/json' -H 'Authorization: Bearer ' -d '{"model":"gemini-3.5-flash-lite","systemInstruction":"Reply briefly.","contents":[{"role":"user","parts":[{"text":"Does GOBLE have an offline mode, who made GOBLE, and where do I download the Android and iPhone apps?"}]}],"webSearch":false,"maxOutputTokens":1024}' -o /tmp/chat.out; head -c 4000 /tmp/chat.out; echo
       - name: Publish release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           cp app/build/outputs/apk/debug/app-debug.apk GOBLE.apk
-          gh release create v1.4.8 GOBLE.apk --title "GOBLE 1.4.8" --notes "Live voice conversation mode button in the composer bar, custom assistants (up to 3) with profile photos, roles, private editable memory, hold-and-slide Send button fan, Liquid Glass appearance, sliding attach bubble, and easy HTML-to-APK install. Maker Mido." || gh release upload v1.4.8 GOBLE.apk --clobber
+          gh release create v1.4.9 GOBLE.apk --title "GOBLE 1.4.9" --notes "Offline mode removed from the Android app: the on-device model, its download and settings are gone, and previously downloaded model files are deleted on first launch. GOBLE now runs fully online. Maker Mido." || gh release upload v1.4.9 GOBLE.apk --clobber
       - name: Publish public release
         env:
           DOWNLOADS_PAT: ${{ secrets.DOWNLOADS_PAT }}
         run: |
-          if [ -n "$DOWNLOADS_PAT" ]; then GH_TOKEN="$DOWNLOADS_PAT" gh release create v1.4.8 GOBLE.apk --repo mido-mb/goble-downloads --title "GOBLE 1.4.8" --notes "Live voice conversation mode button in the composer bar, custom assistants (up to 3) with profile photos, roles, private editable memory, hold-and-slide Send button fan, Liquid Glass appearance, sliding attach bubble, and easy HTML-to-APK install. Maker Mido. Download GOBLE.apk below." || GH_TOKEN="$DOWNLOADS_PAT" gh release upload v1.4.8 GOBLE.apk --repo mido-mb/goble-downloads --clobber; fi
+          if [ -n "$DOWNLOADS_PAT" ]; then GH_TOKEN="$DOWNLOADS_PAT" gh release create v1.4.9 GOBLE.apk --repo mido-mb/goble-downloads --title "GOBLE 1.4.9" --notes "Offline mode removed from the Android app: the on-device model, its download and settings are gone, and previously downloaded model files are deleted on first launch. GOBLE now runs fully online. Maker Mido. Download GOBLE.apk below." || GH_TOKEN="$DOWNLOADS_PAT" gh release upload v1.4.9 GOBLE.apk --repo mido-mb/goble-downloads --clobber; fi

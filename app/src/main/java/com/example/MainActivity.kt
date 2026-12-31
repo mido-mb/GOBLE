@@ -1,5 +1,4 @@
 package com.example
-import com.example.extra.OfflineModelManager
 import com.example.extra.GoogleSync
 
 import android.content.Intent
@@ -75,7 +74,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        OfflineModelManager.init(this)
+        // Remove model files downloaded by the retired offline mode.
+        runCatching { java.io.File(filesDir, "models").deleteRecursively() }
+        getSharedPreferences("goble_extra", MODE_PRIVATE).edit().remove("offline_fast").apply()
         GoogleSync.restore(this)
         appContainer = GobleAppContainer(applicationContext)
         enableEdgeToEdge()

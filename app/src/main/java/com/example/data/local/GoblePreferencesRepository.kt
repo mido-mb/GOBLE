@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.data.security.TokenCipher
+import com.example.domain.model.AVAILABLE_MODEL_OPTIONS
 import com.example.domain.model.AccentPreset
 import com.example.domain.model.GoblePreferences
 import com.example.domain.model.MotionMode
@@ -58,7 +59,7 @@ class GoblePreferencesRepository(private val context: Context) {
         GoblePreferences(
             userName = prefs[Keys.USER_NAME].orEmpty(),
             serverUrl = "https://goble.mido11mb.workers.dev",
-            modelName = prefs[Keys.MODEL_NAME].orEmpty().ifBlank { "gemini-2.5-flash" },
+            modelName = prefs[Keys.MODEL_NAME]?.takeIf { id -> AVAILABLE_MODEL_OPTIONS.any { it.id == id } } ?: "gemini-2.5-flash",
             hasActivationToken = true,
             themeMode = resolvedTheme,
             accentPreset = resolvedAccent,

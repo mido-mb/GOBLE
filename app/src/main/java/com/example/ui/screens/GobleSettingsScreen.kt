@@ -99,7 +99,6 @@ import com.example.domain.model.contrastRatio
 import com.example.domain.model.parseHexColorOrNull
 import com.example.extra.GoogleAccountCard
 import com.example.extra.GoogleSync
-import com.example.extra.OfflineModelCard
 import com.example.ui.components.GobleLogoMark
 import com.example.ui.theme.GobleFeedbackEvent
 import com.example.ui.theme.GobleMotion
@@ -628,11 +627,6 @@ fun GobleSettingsScreen(
                     }
 
                     SettingsCategory.AI_MODELS -> {
-                        item {
-                            Box(modifier = Modifier.fillMaxWidth().widthIn(max = 720.dp)) {
-                                OfflineModelCard()
-                            }
-                        }
                         item {
                             SettingsCard(title = "تفضيلات الرد") {
                                 Text(stringResource(R.string.settings_response_style), style = MaterialTheme.typography.labelLarge, color = tokens.textSecondary)

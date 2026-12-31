@@ -65,9 +65,6 @@ object GobleAppController {
         "pro" to "gemini-2.5-pro",
         "light" to "gemini-3.5-flash-lite-lite",
         "خفيف" to "gemini-3.5-flash-lite-lite",
-        "offline" to "goble-offline",
-        "اوفلاين" to "goble-offline",
-        "أوفلاين" to "goble-offline",
     )
 
     /**
@@ -82,7 +79,7 @@ object GobleAppController {
 [[ACTION:set_style|concise|balanced|detailed]]
 [[ACTION:set_font_scale|0.85..1.35]]
 [[ACTION:set_motion|full|reduced|none]]
-[[ACTION:set_model|fast|deep|light|offline]]
+[[ACTION:set_model|fast|deep|light]]
 [[ACTION:toggle_memory|on|off]]
 [[ACTION:toggle_web_search|on|off]]
 [[ACTION:toggle_biometric|on|off]]
@@ -327,7 +324,6 @@ object GobleAppController {
         // Model selection
         if (hasActionVerb && containsAny(norm, "نموذج", "موديل", "الذكاء", "وضع", "model")) {
             when {
-                containsAny(norm, "بدون انترنت", "بلا انترنت", "اوفلاين", "محلي", "offline") -> actions.add(GobleAppAction.SetModel("goble-offline"))
                 containsAny(norm, "متعمق", "عميق", "برو", "pro", "deep") -> actions.add(GobleAppAction.SetModel("gemini-2.5-pro"))
                 containsAny(norm, "خفيف", "light") -> actions.add(GobleAppAction.SetModel("gemini-3.5-flash-lite-lite"))
                 containsAny(norm, "سريع", "fast") -> actions.add(GobleAppAction.SetModel("gemini-3.5-flash-lite"))
