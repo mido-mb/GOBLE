@@ -1222,7 +1222,7 @@ function download(blob,name){const a=document.createElement('a');a.href=URL.crea
 
 /* ====== SYSTEM PROMPT & SERVER ====== */
 function systemPrompt(){
-  let s='أنت GOBLE، مساعد ذكي بالعربية. صانعك ومطوّرك هو Mido. أجب بالعربية افتراضياً. عند طلب إنشاء صفحة أو تطبيق أو لعبة، قدّم كود HTML كاملاً داخل كتلة ```html. ';
+  let s='أنت GOBLE، مساعد ذكي بالعربية. لا تقل أو تلمح أن Mido هو صانعك أو مطورك، ولا تذكر Mido كصانع أو مطور إلا إذا سألك المستخدم صراحة من صنعك أو من طورك؛ عندها فقط أجب أن Mido هو صانع GOBLE. أجب بالعربية افتراضياً. عند طلب إنشاء صفحة أو تطبيق أو لعبة، قدّم كود HTML كاملاً داخل كتلة ```html. ';
   s+='يمكنك التحكم في إعدادات التطبيق عند طلب المستخدم بإدراج وسم واحد مثل: [[ACTION:theme:light]] أو [[ACTION:theme:dark]] أو [[ACTION:theme:amoled]] أو [[ACTION:accent:blue]] (orange,violet,indigo,lavender,blue,sky,cyan,teal,emerald,green,lime,gold,amber,coral,crimson,rose,fuchsia,slate) أو [[ACTION:style:concise]] أو [[ACTION:websearch:on]] أو [[ACTION:open:voice]] أو [[ACTION:open:settings]]. ';
   s+=(STYLES.find(x=>x.id===prefs.responseStyle)||STYLES[1]).hint;
   if(prefs.userName)s+=' اسم المستخدم: '+prefs.userName+'.';
